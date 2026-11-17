@@ -1,0 +1,40 @@
+/* Items table. Shares tokens and the ✓ / agreement styles with trial.css. */
+#itemsBtn:disabled{opacity:.45;cursor:default}
+.results-dialog{width:1180px;display:flex;flex-direction:column;gap:12px;padding:26px 28px}
+.results-dialog:not([open]){display:none}
+.results-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+/* polish.js swaps each <select> for a Shoelace .judy-select (width:100% by default), so size those. */
+.results-toolbar input{flex:1 1 240px;width:auto;min-width:180px;margin:0}
+.results-toolbar .judy-select{flex:0 0 200px;width:200px}
+.results-summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--field);font-size:11px;line-height:1.5;font-variant-numeric:tabular-nums}
+.results-summary .hint{font-size:11px}
+.results-scroll{overflow:auto;max-height:58vh;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.results-table{width:100%;border-collapse:collapse;font-size:12px}
+.results-table thead th{position:sticky;top:0;z-index:1;background:var(--card);border-bottom:1px solid var(--line);padding:10px 12px;text-align:left;font-size:9px;letter-spacing:1.2px;font-weight:700;text-transform:uppercase;color:var(--muted)}
+.results-table td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.results-table tbody tr:last-child td{border-bottom:0}
+.results-table tr.agree td:first-child{box-shadow:inset 3px 0 0 var(--accent)}
+.results-table tr.disagree td:first-child{box-shadow:inset 3px 0 0 #e8907f}
+.results-table tr.focus td{background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.results-num{width:64px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.results-num small,.results-model small,.results-yours small{display:block;margin-top:2px;font-size:10px;color:var(--muted)}
+.results-item{min-width:0}
+.results-open{display:block;width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.results-open:hover p{color:var(--text);text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.results-open p{margin:0;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.results-open img{display:block;max-height:64px;max-width:120px;border-radius:6px;object-fit:cover}
+.results-model{width:210px}
+.results-model i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;vertical-align:middle}
+.results-model span{vertical-align:middle}
+.results-score-col{width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.no-score .results-score-col{display:none}
+.results-yours{width:230px}
+.results-yours>div{display:flex;align-items:center;gap:8px}
+.results-yours .trial-confirm{flex:none;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:var(--field);color:var(--muted);font-size:12px;line-height:1;cursor:pointer;padding:0}
+.results-yours .trial-confirm:hover{border-color:var(--accent);color:var(--text)}
+.results-yours .trial-confirm.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.results-yours .judy-select{flex:1;width:auto;min-width:0}
+.results-empty td{padding:28px;text-align:center;color:var(--muted)}
+.results-pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.results-pager .icon:disabled{opacity:.35;cursor:default}
+@media (max-width:900px){.results-model{width:auto}.results-yours{width:auto}.results-yours>div{flex-wrap:wrap}}

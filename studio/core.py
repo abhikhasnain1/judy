@@ -398,6 +398,21 @@ class Studio:
             self._save_labels(items)
             return copy.deepcopy(item)
 
+    def run_labels(self, id):
+        """Your labels for the items of a saved run, keyed by item index. Labels that guided this run
+        as examples are flagged so agreement can leave them out."""
+        with self.lock:
+            job = self.jobs[id]
+            config, chunks, doc_id = job["config"], job["chunks"], job["document_id"]
+        by_item = {i["item"]: i for i in self.labels_for(config)}
+        used = {e["id"] for e in config.get("examples") or []}
+        items = []
+        for chunk in chunks:
+            label = by_item.get(item_key(doc_id, chunk.get("start"), chunk.get("end"), chunk.get("image")))
+            if label:
+                items.append({"index": chunk["index"], "id": label["id"], "label": label["label"], "example": label["id"] in used})
+        return {"items": items, "total": len(by_item)}
+
     def unlabel_item(self, id):
         with self.lock:
             items = self._labels()
@@ -624,6 +639,8 @@ class Studio:
             return self.label_item(p)
         if method == "unlabel_item":
             return self.unlabel_item(p["id"])
+        if method == "run_labels":
+            return self.run_labels(p["id"])
         if method == "labels_summary":
             config = validate_config(p["config"])
             labels = self.labels_for(config)

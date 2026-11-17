@@ -371,3 +371,22 @@ def test_judge_uses_examples_only_when_asked(tmp_path):
     summary = studio.call("labels_summary", {"config": DEFAULT_CONFIG})
     assert summary == {"count": 1, "examples": 1, "supported": True}
     studio.close()
+
+
+def test_run_labels_match_items_and_flag_examples(tmp_path):
+    studio, doc, chunks = _labelled_studio(tmp_path, ["One.", "Two.", "Three.", "Four."])
+    guide = _label(studio, doc, chunks[0], "Calm")
+    job = studio.call("start", {"document_id": doc["id"], "config": {**DEFAULT_CONFIG, "use_examples": True}})
+    await_status(studio, job["id"], {"complete"})
+    after = studio.call("label_item", {"document_id": doc["id"], "start": chunks[2]["start"], "end": chunks[2]["end"],
+                                       "label": "High", "config": job["config"]})
+    found = studio.call("run_labels", {"id": job["id"]})
+    assert found["total"] == 2
+    assert found["items"] == [{"index": 0, "id": guide["id"], "label": "Calm", "example": True},
+                              {"index": 2, "id": after["id"], "label": "High", "example": False}]
+    other = copy.deepcopy(DEFAULT_CONFIG)
+    other["options"] = other["options"][:3]
+    rerun = studio.call("start", {"document_id": doc["id"], "config": other})
+    await_status(studio, rerun["id"], {"complete"})
+    assert studio.call("run_labels", {"id": rerun["id"]}) == {"items": [], "total": 0}
+    studio.close()
