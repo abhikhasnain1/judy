@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .documents import assemble, chunks_for, import_document
-from .models import MODELS, ModelManager
+from .models import EXAMPLE_ADAPTERS, MODELS, ModelManager
 from .catalog import registry, register, ADAPTERS
 from .media import import_images, import_video, media_chunks
 from .structured import preview_records, import_records
@@ -93,7 +93,39 @@ def trial_indices(total, count, sample=0):
 def trial_chunk(chunk):
     text = chunk.get("text", "")
     return {"text": text[:TRIAL_TEXT], "clipped": len(text) > TRIAL_TEXT, "image": chunk.get("image"),
-            "timestamp": chunk.get("timestamp"), "pages": chunk.get("pages")}
+            "timestamp": chunk.get("timestamp"), "pages": chunk.get("pages"),
+            "start": chunk.get("start"), "end": chunk.get("end")}
+
+
+# User labels ("this item is X") live in labels.json. They belong to a rubric's label set, so they
+# survive rewording the instructions or re-chunking, and drop out if the labels themselves change.
+LABELS_CHECKED = 30     # labelled items re-scored in each trial to measure agreement
+EXAMPLES_MAX = 8        # labelled items sent to the model as examples
+EXAMPLE_TEXT = 600      # characters per example
+
+
+def rubric_key(config):
+    return json.dumps([config["mode"], [o["label"].casefold() for o in config["options"]]])
+
+
+def item_key(document_id, start=None, end=None, image=None):
+    return json.dumps(["image", image] if image else ["text", document_id, start, end])
+
+
+def select_examples(labels, limit=EXAMPLES_MAX):
+    """Newest text labels first, taken round-robin across labels so one class doesn't dominate."""
+    by_label = {}
+    for item in sorted(labels, key=lambda i: i["created"], reverse=True):
+        if item.get("text"):
+            by_label.setdefault(item["label"].casefold(), []).append(item)
+    chosen, queues = [], list(by_label.values())
+    while queues and len(chosen) < limit:
+        for queue in list(queues):
+            if len(chosen) < limit:
+                chosen.append(queue.pop(0))
+            if not queue:
+                queues.remove(queue)
+    return [{"id": i["id"], "text": i["text"][:EXAMPLE_TEXT], "label": i["label"]} for i in chosen]
 
 
 def trial_seconds_per_item(prepare_times, predict_times):
@@ -131,6 +163,8 @@ def validate_config(value):
     if type(c.get("context", 0)) is not int or not 0 <= c.get("context", 0) <= 1000:
         raise ValueError("Preceding context must be 0–1,000 words.")
     c["provider"] = validate_parameters(c.get("provider"))
+    c["use_examples"] = c.get("use_examples") is True
+    c.pop("examples", None)  # attached server-side from saved labels, never taken from the request
     return c
 
 
@@ -310,7 +344,65 @@ class Studio:
         manifest = Path(model_info['path']) / 'ready.json'
         if not manifest.exists() and model_info.get('source') != 'local':
             raise ValueError("Install the selected model in Models & setup first.")
+        supported = model_info['adapter'] in EXAMPLE_ADAPTERS
+        config['examples'] = select_examples(self.labels_for(config)) if config['use_examples'] and supported else []
         return config, doc, chunks, model_info, manifest
+
+    # --- user labels -------------------------------------------------------------------------
+    def _labels(self):
+        path = self.root / "labels.json"
+        return json.loads(path.read_text(encoding="utf-8"))["items"] if path.exists() else []
+
+    def _save_labels(self, items):
+        atomic_json(self.root / "labels.json", {"version": 1, "items": items})
+
+    def labels_for(self, config):
+        key = rubric_key(config)
+        with self.lock:
+            return [i for i in self._labels() if i["rubric"] == key]
+
+    def label_item(self, p):
+        """Record the correct label for an item: a new item ({document_id, start, end} or {image}),
+        or an existing label by id. Text is taken from the document, not the request."""
+        config = validate_config(p["config"])
+        names = {o["label"].casefold(): o["label"] for o in config["options"]}
+        label = names.get(str(p.get("label", "")).casefold())
+        if not label:
+            raise ValueError("Choose one of the rubric's labels.")
+        with self.lock:
+            items = self._labels()
+            if p.get("id"):
+                item = next((i for i in items if i["id"] == p["id"]), None)
+                if not item:
+                    raise ValueError("That label no longer exists.")
+            else:
+                doc = self._document(p["document_id"])
+                image = p.get("image")
+                if image:
+                    if image not in {i.get("image") for i in doc.get("items", [])}:
+                        raise ValueError("Item not found in this source.")
+                    text, start, end = "", None, None
+                else:
+                    start, end = p.get("start"), p.get("end")
+                    if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(doc["text"]):
+                        raise ValueError("Item not found in this source.")
+                    text = doc["text"][start:end]
+                key = item_key(doc["id"], start, end, image)
+                rubric = rubric_key(config)
+                item = next((i for i in items if i["item"] == key and i["rubric"] == rubric), None)
+                if not item:
+                    item = {"id": uuid.uuid4().hex, "item": key, "rubric": rubric, "document_id": doc["id"],
+                            "document_name": doc["name"], "text": text, "start": start, "end": end, "image": image}
+                    items.append(item)
+            item.update(label=label, created=time.time())
+            self._save_labels(items)
+            return copy.deepcopy(item)
+
+    def unlabel_item(self, id):
+        with self.lock:
+            items = self._labels()
+            self._save_labels([i for i in items if i["id"] != id])
+        return True
 
     def start(self, payload):
         config, doc, chunks, model_info, manifest = self._plan(payload)
@@ -341,19 +433,40 @@ class Studio:
         if type(sample) is not int or sample < 0:
             raise ValueError("Invalid sample number.")
         picks = [chunks[i] for i in trial_indices(len(chunks), count, sample)]
+        # Sampled items you've already labelled carry that label; up to LABELS_CHECKED more labelled
+        # items (newest first, from any source) are re-scored so agreement covers all your labels.
+        labels = sorted(self.labels_for(config), key=lambda i: i["created"], reverse=True)
+        by_item = {i["item"]: i for i in labels}
+        items = [{"chunk": c, "label": by_item.get(item_key(doc["id"], c.get("start"), c.get("end"), c.get("image")))} for c in picks]
+        matched = {i["label"]["id"] for i in items if i["label"]}
+        for label in [i for i in labels if i["id"] not in matched][:LABELS_CHECKED]:
+            chunk = {"index": None, "text": label["text"] or Path(label["image"] or "").name, "start": label["start"] or 0,
+                     "end": label["end"], "image": label["image"]}
+            items.append({"chunk": chunk, "label": label, "check": True})
         with self.lock:
             if self.active():
                 raise ValueError("Wait for the current operation to finish.")
             trial = {"id": uuid.uuid4().hex, "status": "queued", "message": "Waiting to start…",
                      "document_id": doc["id"], "config": config, "model_name": model_info["name"],
-                     "sample": sample, "total": len(picks), "items_total": len(chunks), "results": [],
+                     "sample": sample, "sample_size": len(picks), "total": len(items), "items_total": len(chunks),
+                     "labeled_total": len(labels), "examples_used": len(config["examples"]),
+                     "examples_supported": model_info["adapter"] in EXAMPLE_ADAPTERS, "results": [],
                      "load_seconds": None, "seconds_per_item": None, "estimate_seconds": None, "over_limit": 0}
             self.trial, self.trial_cancel = trial, threading.Event()
-            self.executor.submit(self._run_trial, trial, picks, doc, self.trial_cancel)
+            self.executor.submit(self._run_trial, trial, items, doc, self.trial_cancel)
             return copy.deepcopy(trial)
 
-    def _run_trial(self, trial, picks, doc, event):
+    def _source(self, docs, id):
+        if id not in docs:
+            try:
+                docs[id] = self._document(id)
+            except (ValueError, OSError):
+                docs[id] = None
+        return docs[id]
+
+    def _run_trial(self, trial, items, doc, event):
         config = trial["config"]
+        docs = {doc["id"]: doc}
 
         def update(**values):
             with self.lock:
@@ -362,28 +475,35 @@ class Studio:
             update(status="loading", message="Loading the local model…")
             started = time.monotonic()
             self._load_for(config)
-            update(status="running", message=f"0 / {len(picks)}", device=self.models.device,
+            update(status="running", message=f"0 / {len(items)}", device=self.models.device,
                    load_seconds=round(time.monotonic() - started, 2))
             limit, prepare_times, predict_times = self._limit(config), [], []
-            for n, chunk in enumerate(picks):
+            for n, item in enumerate(items):
                 if event.is_set():
                     update(status="cancelled", message="Trial stopped.")
                     return
+                chunk, label = item["chunk"], item["label"]
+                # Leave-one-out: a labelled item is never shown to the model as its own example.
+                cfg = {**config, "examples": [e for e in config["examples"] if e["id"] != label["id"]]} if label else config
+                source = self._source(docs, label["document_id"]) if item.get("check") else doc
+                context = self._context(source, chunk, cfg) if source and not chunk.get("image") else ""
                 started = time.monotonic()
-                prepared = self._prepare(chunk, config, self._context(doc, chunk, config))
+                prepared = self._prepare(chunk, cfg, context)
                 prepare_times.append(time.monotonic() - started)
-                row = {"index": chunk["index"], "chunk": trial_chunk(chunk), "tokens": prepared["count"]}
+                row = {"index": chunk["index"], "chunk": trial_chunk(chunk), "tokens": prepared["count"],
+                       "check": bool(item.get("check")), "label_id": label and label["id"], "human": label and label["label"],
+                       "document_name": label["document_name"] if item.get("check") else None}
                 if prepared["count"] > limit:
                     row["error"] = f"{prepared['count']:,} tokens exceeds the {limit:,}-token input limit. Judge would stop here."
                 else:
                     started = time.monotonic()
-                    answer = self.models.predict(prepared, config)
+                    answer = self.models.predict(prepared, cfg)
                     predict_times.append(time.monotonic() - started)
                     row.update({k: v for k, v in answer.items() if k != "provider_output"})
                 with self.lock:
                     trial["results"].append(row)
-                    trial["over_limit"] += "error" in row
-                    trial["message"] = f"{n + 1} / {len(picks)}"
+                    trial["over_limit"] += "error" in row and not row["check"]
+                    trial["message"] = f"{n + 1} / {len(items)}"
                     per_item = trial_seconds_per_item(prepare_times, predict_times)
                     trial["seconds_per_item"] = round(per_item, 3)
                     trial["estimate_seconds"] = round(per_item * trial["items_total"], 1)
@@ -500,6 +620,16 @@ class Studio:
         if method == "trial_status":
             with self.lock:
                 return copy.deepcopy(self.trial)
+        if method == "label_item":
+            return self.label_item(p)
+        if method == "unlabel_item":
+            return self.unlabel_item(p["id"])
+        if method == "labels_summary":
+            config = validate_config(p["config"])
+            labels = self.labels_for(config)
+            info = registry(self.root / 'models').get(config["model"])
+            return {"count": len(labels), "examples": len(select_examples(labels)),
+                    "supported": bool(info) and info["adapter"] in EXAMPLE_ADAPTERS}
         if method == "cancel_trial":
             with self.lock:
                 if self.trial_active():

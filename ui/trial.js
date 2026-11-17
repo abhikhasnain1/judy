@@ -73,14 +73,32 @@ function trialSummary(t) {
   if (t.status === 'error') return t.message;
   if (t.status === 'cancelled') return `Stopped after ${scored} of ${t.total} items.`;
   if (t.seconds_per_item == null) return `Checked ${scored} items.`;
-  const parts = [`${t.model_name} · ${t.total} of ${t.items_total.toLocaleString()} items · ${t.seconds_per_item.toFixed(2)} s per item${t.device ? ' on ' + t.device.toUpperCase() : ''}`];
+  const parts = [`${t.model_name} · ${t.sample_size ?? t.total} of ${t.items_total.toLocaleString()} items · ${t.seconds_per_item.toFixed(2)} s per item${t.device ? ' on ' + t.device.toUpperCase() : ''}`];
   parts.push(`Judging all ${t.items_total.toLocaleString()} items takes about ${formatDuration(t.estimate_seconds)}.`);
   return parts.join('. ');
 }
 
+// The model's pick matches your label. Labels are compared by name, so reordering levels is safe.
+const agrees = (row, cfg) => cfg.options[row.label_index].label.toLocaleLowerCase() === row.human.toLocaleLowerCase();
+
+function agreementPanel(t) {
+  const cfg = t.config, labelled = t.results.filter(r => r.human && !r.error);
+  const toggle = `<label class="trial-examples${t.examples_supported ? '' : ' unsupported'}" title="${t.examples_supported ? 'Send up to 8 of your labels to the model as examples, for trials and Judge.' : 'This model uses your labels only to measure agreement.'}"><input type="checkbox" id="trialUseExamples"${state.settings.useExamples !== false ? ' checked' : ''}${t.examples_supported ? '' : ' disabled'}>Use my labels as examples</label>`;
+  let text;
+  if (!labelled.length) {
+    text = 'Click <b>✓</b> when the model is right, or the right label when it’s wrong. Your labels measure agreement and can guide the model.';
+  } else {
+    const matches = labelled.filter(r => agrees(r, cfg)).length;
+    text = `Model agrees with <b>${matches} of ${labelled.length}</b> of your labels <b class="trial-agreement">${percent(matches / labelled.length)}</b>`;
+    if (t.results.some(r => r.check)) text += '<span class="hint"> · earlier labels are scored without themselves as examples</span>';
+  }
+  const used = t.examples_used ? `<span class="hint">${t.examples_used} used as examples in this trial</span>` : '';
+  return `<div class="trial-agreement-row"><p>${text}</p>${used}${toggle}</div>`;
+}
+
 function trialInsights(t) {
-  const cfg = t.config, scored = t.results.filter(r => !r.error), notes = [];
-  if (!t.results.length) return '';
+  const cfg = t.config, scored = t.results.filter(r => !r.error && !r.check), notes = [];
+  if (!t.results.length) return agreementPanel(t);
   const counts = cfg.options.map(() => 0);
   scored.forEach(r => counts[r.label_index]++);
   const chips = cfg.options.map((o, i) =>
@@ -94,24 +112,49 @@ function trialInsights(t) {
   }
   const mean = cfg.mode === 'ordinal' && scored.length ? scored.reduce((sum, r) => sum + r.score, 0) / scored.length : null;
   return `<div class="trial-chips">${chips}${mean === null ? '' : `<span class="trial-mean">Average score <b>${Math.round(mean)}</b></span>`}</div>` +
-    notes.map(n => `<p class="trial-note">${esc(n)}</p>`).join('');
+    notes.map(n => `<p class="trial-note">${esc(n)}</p>`).join('') + agreementPanel(t);
 }
 
-function trialItem(row, cfg) {
+function trialItem(row, cfg, k) {
   const chunk = row.chunk;
   const where = chunk.timestamp != null ? `${(+chunk.timestamp).toFixed(1)} s` : chunk.pages?.length ? `p. ${chunk.pages.join(', ')}` : '';
+  const title = row.check ? `Labelled earlier${row.document_name ? ' · ' + row.document_name : ''}` : `Item ${row.index + 1}${where ? ' · ' + where : ''}`;
   const source = chunk.image
-    ? `<img src="${esc(state.status.media_base + chunk.image)}" alt="Item ${row.index + 1}">`
+    ? `<img src="${esc(state.status.media_base + chunk.image)}" alt="${esc(title)}">`
     : `<p>${esc(chunk.text)}${chunk.clipped ? '…' : ''}</p>`;
-  let result;
+  let result, verdict = '';
   if (row.error) {
     result = `<p class="trial-error">${esc(row.error)}</p>`;
   } else {
-    const option = cfg.options[row.label_index];
-    result = `<div class="trial-top"><i style="background:${trialColor(cfg, row.label_index)}"></i><strong>${esc(option.label)}</strong><span>${percent(row.certainty)}</span></div>` +
-      row.probabilities.map((p, i) => `<div class="trial-dist${i === row.label_index ? ' best' : ''}"><span>${esc(cfg.options[i].label)}</span><div class="dist-track"><i style="width:${p * 100}%;background:${trialColor(cfg, i)}"></i></div><span>${(p * 100).toFixed(0)}%</span></div>`).join('');
+    const option = cfg.options[row.label_index], human = row.human?.toLocaleLowerCase();
+    verdict = row.human ? (agrees(row, cfg) ? ' agree' : ' disagree') : '';
+    const confirmed = row.human && agrees(row, cfg);
+    result = `<div class="trial-top"><i style="background:${trialColor(cfg, row.label_index)}"></i><strong>${esc(option.label)}</strong><span>${percent(row.certainty)}</span>` +
+      `<button class="trial-confirm${confirmed ? ' on' : ''}" data-confirm="${k}" title="${confirmed ? 'Remove your label' : 'The model is right'}" aria-label="${confirmed ? 'Remove your label' : 'Mark the model’s label as right'}" aria-pressed="${confirmed}">✓</button></div>` +
+      row.probabilities.map((p, i) => {
+        const yours = human === cfg.options[i].label.toLocaleLowerCase();
+        return `<button class="trial-dist${i === row.label_index ? ' best' : ''}${yours ? ' yours' : ''}" data-pick="${k}" data-label="${i}" title="${yours ? 'Remove your label' : 'This is the right label'}" aria-pressed="${yours}"><span>${esc(cfg.options[i].label)}${yours ? '<em>yours</em>' : ''}</span><div class="dist-track"><i style="width:${p * 100}%;background:${trialColor(cfg, i)}"></i></div><span>${(p * 100).toFixed(0)}%</span></button>`;
+      }).join('');
   }
-  return `<article class="trial-item"><div class="trial-source"><div class="trial-meta">Item ${row.index + 1}${where ? ' · ' + where : ''}</div>${source}</div><div class="trial-result">${result}</div></article>`;
+  return `<article class="trial-item${verdict}"><div class="trial-source"><div class="trial-meta">${esc(title)}</div>${source}</div><div class="trial-result">${result}</div></article>`;
+}
+
+// Save, change or remove your label for result row k. Clicking your current label removes it.
+async function labelRow(k, labelIndex) {
+  const t = state.trial, row = t.results[k], label = t.config.options[labelIndex].label;
+  if (row.human && row.human.toLocaleLowerCase() === label.toLocaleLowerCase()) {
+    await api('unlabel_item', {id: row.label_id});
+    row.human = row.label_id = null;
+  } else {
+    const c = row.chunk;
+    const target = row.label_id ? {id: row.label_id} : c.image ? {document_id: t.document_id, image: c.image}
+      : {document_id: t.document_id, start: c.start, end: c.end};
+    const saved = await api('label_item', {...target, label, config: t.config});
+    if (state.trial !== t) return;
+    row.human = saved.label;
+    row.label_id = saved.id;
+  }
+  renderTrial();
 }
 
 function renderTrial() {
@@ -124,7 +167,9 @@ function renderTrial() {
   $('trialMeter').firstElementChild.style.width = `${(t.results.length / Math.max(1, t.total)) * 100}%`;
   $('trialInsights').innerHTML = trialInsights(t);
   const placeholders = active ? Array.from({length: t.total - t.results.length}, () => '<article class="trial-item pending"><div class="trial-source"></div><div class="trial-result"></div></article>').join('') : '';
-  $('trialList').innerHTML = t.results.map(r => trialItem(r, t.config)).join('') + placeholders;
+  const firstCheck = t.results.findIndex(r => r.check);
+  $('trialList').innerHTML = t.results.map((r, k) =>
+    (k === firstCheck ? '<h3 class="trial-section">Your earlier labels, re-scored to measure agreement</h3>' : '') + trialItem(r, t.config, k)).join('') + placeholders;
   $('trialStop').hidden = !active;
   $('trialAgain').hidden = active;
   $('trialCount').disabled = active;
@@ -157,6 +202,24 @@ refreshChunks = async function () {
   await trialChunksBase();
   renderEstimate();
 };
+
+// Labels are a per-viewer preference stored with the app settings; Judge and trials read them through config().
+const trialConfigBase = config;
+config = function () {
+  return {...trialConfigBase(), use_examples: state.settings.useExamples !== false};
+};
+
+$('trialList').addEventListener('click', event => {
+  const pick = event.target.closest('[data-pick]'), confirm = event.target.closest('[data-confirm]');
+  if (pick) guarded(() => labelRow(+pick.dataset.pick, +pick.dataset.label));
+  else if (confirm) guarded(() => labelRow(+confirm.dataset.confirm, state.trial.results[+confirm.dataset.confirm].label_index));
+});
+$('trialInsights').addEventListener('change', event => {
+  if (event.target.id !== 'trialUseExamples') return;
+  state.settings.useExamples = event.target.checked;
+  guarded(() => api('settings', {value: state.settings}));
+  notify(event.target.checked ? 'Your labels will guide the next sample and Judge.' : 'The next sample and Judge will ignore your labels.');
+});
 
 $('trialBtn').onclick = () => guarded(() => startTrial(0));
 $('trialAgain').onclick = () => guarded(() => startTrial(state.trialSample + 1));

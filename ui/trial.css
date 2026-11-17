@@ -40,6 +40,24 @@
 .trial-dist>span:last-child{text-align:right;font-variant-numeric:tabular-nums}
 .trial-error{margin:0;font-size:11px;line-height:1.5;color:#f1a39b}
 
+/* Your labels: confirm (✓) or click the right label; agreement shows as a left edge. */
+.trial-top .trial-confirm{flex:none;width:26px;height:26px;margin-left:4px;display:grid;place-items:center;border-radius:50%;border:1px solid var(--line);background:var(--field);color:var(--muted);font-size:12px;line-height:1;cursor:pointer;padding:0}
+.trial-top .trial-confirm:hover{border-color:var(--accent);color:var(--text)}
+.trial-top .trial-confirm.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button.trial-dist{width:100%;margin:2px 0;padding:3px 6px;border:1px solid transparent;border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:10px;text-align:left;cursor:pointer}
+button.trial-dist:hover{background:var(--field);border-color:var(--line)}
+button.trial-dist.yours{border-color:var(--text);background:var(--field);color:var(--text)}
+button.trial-dist em{font-style:normal;font-weight:700;font-size:8px;letter-spacing:.8px;text-transform:uppercase;margin-left:6px;color:var(--text)}
+.trial-item.agree{box-shadow:inset 3px 0 0 var(--accent)}
+.trial-item.disagree{box-shadow:inset 3px 0 0 #e8907f}
+.trial-section{margin:10px 2px 2px;font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted)}
+.trial-agreement-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--field)}
+.trial-agreement-row p{margin:0;flex:1 1 320px;font-size:11px;line-height:1.5}
+.trial-agreement{margin-left:6px;padding:1px 7px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-variant-numeric:tabular-nums}
+.trial-examples{display:flex;flex-direction:row;align-items:center;gap:7px;margin:0;padding:0;font-size:11px;color:var(--text);white-space:nowrap;cursor:pointer}
+.trial-examples input{margin:0;width:auto}
+.trial-examples.unsupported{opacity:.5;cursor:default}
+
 .trial-actions{display:flex;align-items:center;gap:10px;padding-top:4px}
 .trial-count{display:flex;flex-direction:row;align-items:center;gap:10px;margin:0 auto 0 0;padding:0;font-size:11px;color:var(--muted)}
 .trial-count select{width:130px;margin:0}

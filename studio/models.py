@@ -11,6 +11,22 @@ from .provider import validate_parameters
 
 MODELS = CATALOG
 
+# Adapters that can take user-labelled examples: KnowLine reads them in its instructions,
+# GLiClass through its native few-shot `examples`. NLI and CLIP/SigLIP use labels only for agreement.
+EXAMPLE_ADAPTERS = ('knowline', 'gliclass', 'gliclass_vl')
+
+
+def usable_examples(config):
+    """Examples whose label still exists in the rubric, with that label's current index."""
+    index = {o['label'].casefold(): i for i, o in enumerate(config['options'])}
+    return [{**e, 'label_index': index[e['label'].casefold()]}
+            for e in config.get('examples') or [] if e.get('text') and e['label'].casefold() in index]
+
+
+def knowline_examples(examples):
+    lines = [f'- "{" ".join(e["text"].split())}" -> {e["label"]}' for e in examples]
+    return ("\nExamples the user has already labelled (reference only; do not classify them):\n" + "\n".join(lines))
+
 
 def result_from_probabilities(values, mode):
     p = [float(v) for v in values]
@@ -118,6 +134,10 @@ class ModelManager:
         labels = [o["label"] + ": " + o["description"] for o in config["options"]]
         if image and 'images' not in self.info['modalities']:
             raise ValueError('This model accepts text only. Load a vision model.')
+        # User-labelled examples are text-only, so they guide text targets and are skipped for images.
+        examples = [] if image or self.adapter not in EXAMPLE_ADAPTERS else usable_examples(config)
+        if self.adapter == "knowline" and examples:
+            instruction += knowline_examples(examples)
         if self.adapter == "knowline":
             from knowline_layout import Layout, render_request
             q = {"type": "score", "instructions": instruction, "criteria": labels} if config["mode"] == "ordinal" else {
@@ -169,14 +189,16 @@ class ModelManager:
         previous_limit = pipe.max_length
         try:
             pipe.max_length = 100000
-            kwargs = {'examples': call.get('examples'), 'prompt': prompt}
+            merged = list(call.get('examples') or []) + [{'text': e['text'], 'labels': [labels[e['label_index']]]} for e in examples]
+            kwargs = {'examples': merged or call.get('examples'), 'prompt': prompt}
             if image:
                 kwargs['images'] = [[str(image)]]
             inputs = pipe.prepare_inputs([count_text], labels, same_labels=True, **kwargs)
             count = int(inputs['attention_mask'].sum())
         finally:
             pipe.max_length = previous_limit
-        return {'state': input_text, 'instruction': prompt, 'labels': labels, 'image': str(image) if image else None, 'count': count}
+        return {'state': input_text, 'instruction': prompt, 'labels': labels, 'image': str(image) if image else None, 'count': count,
+                'examples': merged if examples else None}
 
     def predict(self, prepared, config):
         import torch
@@ -218,6 +240,8 @@ class ModelManager:
                         raw_values = values
                     else:
                         call = {'prompt': prepared['instruction'], **self.parameters.get('call', {})}
+                        if prepared.get('examples'):
+                            call['examples'] = prepared['examples']
                         if prepared.get('image'):
                             call['images'] = [[prepared['image']]]
                         provider_output = self.pipeline(prepared['state'], prepared['labels'], **call)

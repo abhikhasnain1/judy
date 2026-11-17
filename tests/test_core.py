@@ -271,3 +271,103 @@ def test_trial_can_be_cancelled_and_validates_input(tmp_path):
     stopped = await_trial(studio, {"cancelled"})
     assert len(stopped["results"]) < 40 and not studio.active()
     studio.close()
+
+
+# --- user labels, agreement and examples -------------------------------------------------------
+from studio.core import select_examples
+from studio.models import knowline_examples, usable_examples
+
+
+class RecordingModels(StubModels):
+    """Records which example ids each prepared item saw; predicts the first label."""
+    def __init__(self):
+        self.seen = {}
+    def prepare(self, text, config, context=""):
+        self.seen[text] = [e["id"] for e in config.get("examples", [])]
+        return super().prepare(text, config, context)
+
+
+def _labelled_studio(tmp_path, texts):
+    studio, doc = _trial_studio(tmp_path, texts)
+    studio.models = RecordingModels()
+    chunks = studio.call("preview", {"document_id": doc["id"], "unit": "paragraphs", "size": 1})
+    return studio, doc, chunks
+
+
+def _label(studio, doc, chunk, label, config=DEFAULT_CONFIG):
+    return studio.call("label_item", {"document_id": doc["id"], "start": chunk["start"], "end": chunk["end"],
+                                      "label": label, "config": config})
+
+
+def test_select_examples_balances_labels_and_limits():
+    labels = [{"id": str(i), "text": "t" + str(i), "label": "A" if i < 6 else "B", "created": i} for i in range(9)]
+    chosen = select_examples(labels, limit=4)
+    assert [c["label"] for c in chosen] == ["B", "A", "B", "A"]
+    assert [c["id"] for c in chosen] == ["8", "5", "7", "4"]
+    assert select_examples([{"id": "x", "text": "", "label": "A", "created": 1}]) == []
+
+
+def test_knowline_examples_follow_current_labels():
+    config = {"options": [{"label": "Calm"}, {"label": "High"}],
+              "examples": [{"id": "1", "text": "Quiet  day.", "label": "high"}, {"id": "2", "text": "x", "label": "Gone"}]}
+    usable = usable_examples(config)
+    assert [(e["id"], e["label_index"]) for e in usable] == [("1", 1)]
+    assert '"Quiet day." -> high' in knowline_examples(usable)
+
+
+def test_label_item_upserts_validates_and_takes_text_from_source(tmp_path):
+    studio, doc, chunks = _labelled_studio(tmp_path, ["First paragraph.", "Second paragraph."])
+    first = _label(studio, doc, chunks[0], "calm")
+    assert first["label"] == "Calm" and first["text"] == "First paragraph."
+    again = _label(studio, doc, chunks[0], "High")
+    assert again["id"] == first["id"] and len(studio.labels_for(DEFAULT_CONFIG)) == 1
+    assert studio.call("label_item", {"id": first["id"], "label": "Extreme", "config": DEFAULT_CONFIG})["label"] == "Extreme"
+    with pytest.raises(ValueError, match="rubric"):
+        _label(studio, doc, chunks[0], "Nope")
+    with pytest.raises(ValueError, match="not found"):
+        studio.call("label_item", {"document_id": doc["id"], "start": 0, "end": 10_000, "label": "Calm", "config": DEFAULT_CONFIG})
+    renamed = copy.deepcopy(DEFAULT_CONFIG)
+    renamed["options"][0]["label"] = "Still"
+    assert studio.labels_for(renamed) == []
+    studio.call("unlabel_item", {"id": first["id"]})
+    assert studio.labels_for(DEFAULT_CONFIG) == []
+    studio.close()
+
+
+def test_trial_checks_labels_leave_one_out(tmp_path):
+    texts = ["Paragraph " + str(i) for i in range(30)]
+    studio, doc, chunks = _labelled_studio(tmp_path, texts)
+    picks = trial_indices(30, 5, 0)
+    in_sample = _label(studio, doc, chunks[picks[0]], "High")
+    outside = _label(studio, doc, chunks[1], "Calm")
+    config = {**DEFAULT_CONFIG, "use_examples": True}
+    studio.call("trial", {"document_id": doc["id"], "config": config, "count": 5})
+    done = await_trial(studio, {"complete"})
+    assert done["sample_size"] == 5 and done["total"] == 6 and done["labeled_total"] == 2 and done["examples_used"] == 2
+    sampled = next(r for r in done["results"] if r["index"] == picks[0])
+    assert sampled["human"] == "High" and sampled["label_id"] == in_sample["id"] and not sampled["check"]
+    check = next(r for r in done["results"] if r["check"])
+    assert check["label_id"] == outside["id"] and check["human"] == "Calm" and check["index"] is None
+    assert check["chunk"]["text"] == "Paragraph 1" and check["document_name"] == "t.txt"
+    seen = studio.models.seen
+    assert seen["Paragraph 1"] == [in_sample["id"]]
+    assert seen[texts[picks[0]]] == [outside["id"]]
+    assert sorted(seen[texts[picks[1]]]) == sorted([in_sample["id"], outside["id"]])
+    studio.close()
+
+
+def test_judge_uses_examples_only_when_asked(tmp_path):
+    studio, doc, chunks = _labelled_studio(tmp_path, ["One.", "Two.", "Three."])
+    label = _label(studio, doc, chunks[0], "Calm")
+    plain = studio.call("start", {"document_id": doc["id"], "config": DEFAULT_CONFIG})
+    await_status(studio, plain["id"], {"complete"})
+    assert plain["config"]["examples"] == []
+    smuggled = {**DEFAULT_CONFIG, "examples": [{"id": "x", "text": "fake", "label": "Calm"}]}
+    assert studio.call("start", {"document_id": doc["id"], "config": smuggled})["config"]["examples"] == []
+    await_status(studio, studio.call("history")[0]["id"], {"complete"})
+    guided = studio.call("start", {"document_id": doc["id"], "config": {**DEFAULT_CONFIG, "use_examples": True}})
+    assert guided["config"]["examples"] == [{"id": label["id"], "text": "One.", "label": "Calm"}]
+    await_status(studio, guided["id"], {"complete"})
+    summary = studio.call("labels_summary", {"config": DEFAULT_CONFIG})
+    assert summary == {"count": 1, "examples": 1, "supported": True}
+    studio.close()
