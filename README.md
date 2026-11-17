@@ -11,8 +11,9 @@ Open **Judy / Judy.exe**. Keep the Judy and data folders inside this directory. 
 1. Open the import panel for documents (PDF, EPUB, DOCX, TXT), structured data (CSV, TSV, XLSX, XLSM, JSON, JSONL), images, or video. Structured imports preview records and let you choose separators, encoding, headers, sheets, JSON collections, and fields to classify. Set frame interval and start/end times before importing video. Text can also be pasted; PDF OCR is optional.
 2. Open the model button in the left panel. Load an installed model, download a library model, or attach a compatible local safetensors folder. Family-specific examples and model-card links are provided.
 3. Name what to track, describe the criterion, and define ranked levels or unordered categories. For text, choose sentences, paragraphs, words, PDF pages, or estimated 300-word pages. Structured imports default to one record per chunk. **Inspect chunks** opens a live list and source preview: sliders and number fields update boundaries immediately. Saved scores appear only beside matching source chunks; changed settings require Judge to classify again.
-4. **Judge**. Thirteen visualization cards populate the workspace from the same results. During classification, the button becomes a text-free animated progress view.
-5. Edit with the pencil, toggle labels with the eye, and change each card’s theme or palette with its icons. Click a data mark to inspect its source. Card and workspace download icons open the export panel.
+4. Optional: **Try on 10 items** scores a small sample spread across the source, without saving a run. Each item appears beside its label distribution, along with label counts, warnings (every item got the same label, low certainty, items over the input limit), and an estimate of how long judging everything will take. **Try another sample** picks different items; the estimate stays beside Judge while the source, model and chunking are unchanged.
+5. **Judge**. Thirteen visualization cards populate the workspace from the same results. During classification, the button becomes a text-free animated progress view.
+6. Edit with the pencil, toggle labels with the eye, and change each card’s theme or palette with its icons. Click a data mark to inspect its source. Card and workspace download icons open the export panel.
 
 ## Visualizations and editing
 

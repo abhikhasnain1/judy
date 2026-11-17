@@ -193,3 +193,81 @@ def test_torn_results_tail_is_dropped_and_resumable(tmp_path):
     again = Studio(tmp_path)
     assert [r["index"] for r in again.call("job", {"id": done["id"]})["results"]] == [0, 1, 2, 3]
     again.close()
+
+
+from studio.core import trial_indices, trial_seconds_per_item
+
+
+@pytest.mark.parametrize("total,count", [(100, 10), (11, 10), (2400, 50), (7, 3)])
+def test_trial_indices_spread_and_distinct(total, count):
+    for sample in range(4):
+        picks = trial_indices(total, count, sample)
+        assert len(picks) == count == len(set(picks)) and picks == sorted(picks)
+        assert 0 <= picks[0] and picks[-1] < total
+    assert trial_indices(100, 10, 0) != trial_indices(100, 10, 1)
+    assert trial_indices(5, 10) == [0, 1, 2, 3, 4]
+
+
+def test_trial_estimate_counts_double_prepare_and_drops_warmup():
+    assert trial_seconds_per_item([0.1] * 4, [5.0, 1.0, 1.0, 1.0]) == pytest.approx(1.2)
+    assert trial_seconds_per_item([0.1], [2.0]) == pytest.approx(2.2)
+
+
+def await_trial(studio, statuses):
+    for _ in range(300):
+        trial = studio.call("trial_status")
+        if trial and trial["status"] in statuses:
+            return trial
+        time.sleep(.01)
+    raise AssertionError("Trial did not reach expected status")
+
+
+def _trial_studio(tmp_path, texts):
+    studio = Studio(tmp_path)
+    studio.models = StubModels()
+    folder = tmp_path / "models" / "knowline"
+    folder.mkdir(exist_ok=True)
+    (folder / "ready.json").write_text('{}')
+    doc = studio.save_document(assemble("t.txt", [{"text": t, "page": None} for t in texts]))
+    return studio, doc
+
+
+def test_trial_scores_sample_without_saving_a_run(tmp_path):
+    studio, doc = _trial_studio(tmp_path, ["Paragraph " + str(i) for i in range(40)])
+    started = studio.call("trial", {"document_id": doc["id"], "config": DEFAULT_CONFIG, "count": 5})
+    assert started["total"] == 5 and started["items_total"] == 40
+    with pytest.raises(ValueError, match="rubric trial"):
+        studio.call("start", {"document_id": doc["id"], "config": DEFAULT_CONFIG})
+    done = await_trial(studio, {"complete"})
+    assert [r["index"] for r in done["results"]] == trial_indices(40, 5, 0)
+    row = done["results"][0]
+    assert row["chunk"]["text"].startswith("Paragraph") and row["label_index"] == 0 and len(row["probabilities"]) == 5
+    assert done["seconds_per_item"] > 0 and done["estimate_seconds"] == pytest.approx(done["seconds_per_item"] * 40, rel=.05)
+    assert list((tmp_path / "runs").iterdir()) == [] and studio.call("history") == []
+    job = studio.call("start", {"document_id": doc["id"], "config": DEFAULT_CONFIG})
+    await_status(studio, job["id"], {"complete"})
+    studio.close()
+
+
+def test_trial_flags_items_over_the_input_limit(tmp_path):
+    studio, doc = _trial_studio(tmp_path, ["short", "a" * 9000, "also short"])
+    studio.call("trial", {"document_id": doc["id"], "config": DEFAULT_CONFIG, "count": 3})
+    done = await_trial(studio, {"complete"})
+    assert done["over_limit"] == 1
+    bad = next(r for r in done["results"] if r["index"] == 1)
+    assert "exceeds" in bad["error"] and "probabilities" not in bad
+    assert bad["chunk"]["clipped"] and len(bad["chunk"]["text"]) == 1500
+    studio.close()
+
+
+def test_trial_can_be_cancelled_and_validates_input(tmp_path):
+    studio, doc = _trial_studio(tmp_path, ["Paragraph " + str(i) for i in range(40)])
+    for bad in ({"count": 0}, {"count": 51}, {"count": "5"}, {"sample": -1}):
+        with pytest.raises(ValueError):
+            studio.call("trial", {"document_id": doc["id"], "config": DEFAULT_CONFIG, **bad})
+    studio.call("trial", {"document_id": doc["id"], "config": DEFAULT_CONFIG, "count": 40})
+    await_trial(studio, {"running"})
+    studio.call("cancel_trial")
+    stopped = await_trial(studio, {"cancelled"})
+    assert len(stopped["results"]) < 40 and not studio.active()
+    studio.close()

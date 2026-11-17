@@ -76,6 +76,35 @@ def read_results(path):
     return results
 
 
+TRIAL_MAX = 50
+TRIAL_ACTIVE = ("queued", "loading", "running")
+TRIAL_TEXT = 1500
+
+
+def trial_indices(total, count, sample=0):
+    """Pick `count` items spread evenly across the source. Each sample number shifts the picks by a
+    golden-ratio step, so "try another sample" lands on different items without clustering."""
+    if count >= total:
+        return list(range(total))
+    offset = (0.5 + sample * 0.6180339887) % 1
+    return [min(total - 1, int((i + offset) * total / count)) for i in range(count)]
+
+
+def trial_chunk(chunk):
+    text = chunk.get("text", "")
+    return {"text": text[:TRIAL_TEXT], "clipped": len(text) > TRIAL_TEXT, "image": chunk.get("image"),
+            "timestamp": chunk.get("timestamp"), "pages": chunk.get("pages")}
+
+
+def trial_seconds_per_item(prepare_times, predict_times):
+    """Full runs prepare every item twice (input-limit check, then scoring) and predict once.
+    The first prediction is dropped when there are enough samples, since it includes warm-up."""
+    prepare = sum(prepare_times) / len(prepare_times) if prepare_times else 0
+    steady = predict_times[1:] if len(predict_times) > 2 else predict_times
+    predict = sum(steady) / len(steady) if steady else 0
+    return 2 * prepare + predict
+
+
 def validate_config(value):
     c = copy.deepcopy(value)
     if not isinstance(c.get('model'), str) or not c['model']:
@@ -100,7 +129,7 @@ def validate_config(value):
     if not str(c.get("name", "")).strip() or len(c["name"]) > 120:
         raise ValueError("Give the track a name up to 120 characters.")
     if type(c.get("context", 0)) is not int or not 0 <= c.get("context", 0) <= 1000:
-        raise ValueError("Preceding context must be 0â€“1,000 words.")
+        raise ValueError("Preceding context must be 0–1,000 words.")
     c["provider"] = validate_parameters(c.get("provider"))
     return c
 
@@ -120,6 +149,8 @@ class Studio:
         self.closed = False
         self.model_loading = False
         self.model_error = None
+        self.trial = None
+        self.trial_cancel = threading.Event()
         for path in (self.root / "runs").glob("*.json"):
             try:
                 job = json.loads(path.read_text(encoding="utf-8"))
@@ -180,6 +211,21 @@ class Studio:
             self.jobs[id].update(values)
             self._save(self.jobs[id])
 
+    def _load_for(self, config):
+        if config.get('provider'):
+            self.models.load(config['model'], config.get('device', 'auto'), config['provider'])
+        elif config.get('device', 'auto') == 'auto':
+            self.models.load(config["model"])
+        else:
+            self.models.load(config['model'], config['device'])
+
+    def _limit(self, config):
+        return getattr(self.models, 'limit', registry(self.root / 'models')[config['model']]['limit'])
+
+    @staticmethod
+    def _context(doc, chunk, config):
+        return " ".join(doc["text"][:chunk["start"]].split()[-config["context"]:]) if config["context"] else ""
+
     def _run(self, id):
         try:
             with self.lock:
@@ -187,28 +233,23 @@ class Studio:
                 config = copy.deepcopy(job["config"])
                 chunks = job["chunks"]
                 event = self.cancel[id]
-            self._update(id, status="loading", message="Loading the local modelâ€¦")
-            if config.get('provider'):
-                self.models.load(config['model'], config.get('device', 'auto'), config['provider'])
-            elif config.get('device', 'auto') == 'auto':
-                self.models.load(config["model"])
-            else:
-                self.models.load(config['model'], config['device'])
-            self._update(id, status="preflight", message="Checking every chunk against the modelâ€™s input limitâ€¦")
+            self._update(id, status="loading", message="Loading the local model…")
+            self._load_for(config)
+            self._update(id, status="preflight", message="Checking every chunk against the model’s input limit…")
             doc = self._document(job["document_id"])
             contexts = []
             for chunk in chunks:
                 if event.is_set():
                     self._update(id, status="paused", message="Paused. Completed chunks are saved.")
                     return
-                before = " ".join(doc["text"][:chunk["start"]].split()[-config["context"]:]) if config["context"] else ""
+                before = self._context(doc, chunk, config)
                 contexts.append(before)
                 prepared = self._prepare(chunk, config, before)
-                limit = getattr(self.models, 'limit', registry(self.root / 'models')[config['model']]['limit'])
+                limit = self._limit(config)
                 if prepared["count"] > limit:
                     raise ValueError(f"Item {chunk['index'] + 1} exceeds {limit:,} tokens. Reduce chunk size or the rubric. No text was truncated.")
             started = time.monotonic()
-            self._update(id, status="running", message="Classifyingâ€¦", device=self.models.device)
+            self._update(id, status="running", message="Classifying…", device=self.models.device)
             for index in range(len(job["results"]), len(chunks)):
                 if event.is_set():
                     self._update(id, status="paused", message="Paused. Completed chunks are saved.")
@@ -231,8 +272,12 @@ class Studio:
             return self.models.prepare('', config, '', image=image)
         return self.models.prepare(chunk['text'], config, context)
 
+    def trial_active(self):
+        return self.trial is not None and self.trial["status"] in TRIAL_ACTIVE
+
     def active(self):
-        return self.model_loading or any(j['status'] in ('running', 'loading', 'preflight', 'queued', 'pausing') for j in self.jobs.values())
+        return (self.model_loading or self.trial_active()
+                or any(j['status'] in ('running', 'loading', 'preflight', 'queued', 'pausing') for j in self.jobs.values()))
 
     def load_model(self, key, device, parameters=None):
         with self.lock:
@@ -250,7 +295,8 @@ class Studio:
         self.executor.submit(work)
         return True
 
-    def start(self, payload):
+    def _plan(self, payload):
+        """Validate a run request and return (config, document, chunks, model info, manifest path)."""
         config = validate_config(payload["config"])
         doc = self._document(payload["document_id"])
         items = registry(self.root / 'models')
@@ -260,24 +306,90 @@ class Studio:
         if modality not in items[config['model']]['modalities']:
             raise ValueError('The selected model does not support this input. Load a compatible model.')
         chunks = media_chunks(doc) if modality != 'text' else chunks_for(doc, config['unit'], config['size'])
+        model_info = items[config['model']]
+        manifest = Path(model_info['path']) / 'ready.json'
+        if not manifest.exists() and model_info.get('source') != 'local':
+            raise ValueError("Install the selected model in Models & setup first.")
+        return config, doc, chunks, model_info, manifest
+
+    def start(self, payload):
+        config, doc, chunks, model_info, manifest = self._plan(payload)
+        modality = doc.get('modality', 'text')
         with self.lock:
+            if self.trial_active():
+                raise ValueError("Wait for the rubric trial to finish, or stop it.")
             if self.active():
                 raise ValueError("Pause the current analysis before starting another.")
             id = uuid.uuid4().hex
-            model_info = items[config['model']]
-            manifest = Path(model_info['path']) / 'ready.json'
-            if not manifest.exists() and model_info.get('source') != 'local':
-                raise ValueError("Install the selected model in Models & setup first.")
             job = {"id": id, "document_id": doc["id"], "document_name": doc["name"], "config": config,
-                   "chunks": chunks, "results": [], "status": "queued", "message": "Waiting to startâ€¦",
+                   "chunks": chunks, "results": [], "status": "queued", "message": "Waiting to start…",
                    "created": time.time(), "model_manifest": json.loads(manifest.read_text()) if manifest.exists() else model_info,
                    "modality": modality, "model_name": model_info['name'],
-                   "method": "Expected rubric level, scaled to 0â€“100. Category charts do not imply order."}
+                   "method": "Expected rubric level, scaled to 0–100. Category charts do not imply order."}
             self.jobs[id] = job
             self.cancel[id] = threading.Event()
             self._save(job)
             self.executor.submit(self._run, id)
             return copy.deepcopy(job)
+
+    def start_trial(self, payload):
+        """Score a small sample of items without saving a run, and estimate the full run's duration."""
+        config, doc, chunks, model_info, _ = self._plan(payload)
+        count, sample = payload.get("count", 10), payload.get("sample", 0)
+        if type(count) is not int or not 1 <= count <= TRIAL_MAX:
+            raise ValueError(f"Try between 1 and {TRIAL_MAX} items.")
+        if type(sample) is not int or sample < 0:
+            raise ValueError("Invalid sample number.")
+        picks = [chunks[i] for i in trial_indices(len(chunks), count, sample)]
+        with self.lock:
+            if self.active():
+                raise ValueError("Wait for the current operation to finish.")
+            trial = {"id": uuid.uuid4().hex, "status": "queued", "message": "Waiting to start…",
+                     "document_id": doc["id"], "config": config, "model_name": model_info["name"],
+                     "sample": sample, "total": len(picks), "items_total": len(chunks), "results": [],
+                     "load_seconds": None, "seconds_per_item": None, "estimate_seconds": None, "over_limit": 0}
+            self.trial, self.trial_cancel = trial, threading.Event()
+            self.executor.submit(self._run_trial, trial, picks, doc, self.trial_cancel)
+            return copy.deepcopy(trial)
+
+    def _run_trial(self, trial, picks, doc, event):
+        config = trial["config"]
+
+        def update(**values):
+            with self.lock:
+                trial.update(values)
+        try:
+            update(status="loading", message="Loading the local model…")
+            started = time.monotonic()
+            self._load_for(config)
+            update(status="running", message=f"0 / {len(picks)}", device=self.models.device,
+                   load_seconds=round(time.monotonic() - started, 2))
+            limit, prepare_times, predict_times = self._limit(config), [], []
+            for n, chunk in enumerate(picks):
+                if event.is_set():
+                    update(status="cancelled", message="Trial stopped.")
+                    return
+                started = time.monotonic()
+                prepared = self._prepare(chunk, config, self._context(doc, chunk, config))
+                prepare_times.append(time.monotonic() - started)
+                row = {"index": chunk["index"], "chunk": trial_chunk(chunk), "tokens": prepared["count"]}
+                if prepared["count"] > limit:
+                    row["error"] = f"{prepared['count']:,} tokens exceeds the {limit:,}-token input limit. Judge would stop here."
+                else:
+                    started = time.monotonic()
+                    answer = self.models.predict(prepared, config)
+                    predict_times.append(time.monotonic() - started)
+                    row.update({k: v for k, v in answer.items() if k != "provider_output"})
+                with self.lock:
+                    trial["results"].append(row)
+                    trial["over_limit"] += "error" in row
+                    trial["message"] = f"{n + 1} / {len(picks)}"
+                    per_item = trial_seconds_per_item(prepare_times, predict_times)
+                    trial["seconds_per_item"] = round(per_item, 3)
+                    trial["estimate_seconds"] = round(per_item * trial["items_total"], 1)
+            update(status="complete", message="Trial complete. Nothing was saved.")
+        except Exception as exc:
+            update(status="error", message=str(exc))
 
     def setup(self, key):
         if key not in (*registry(self.root / 'models'), "docling"):
@@ -314,7 +426,7 @@ class Studio:
                 tail = log.read_text(encoding="utf-8", errors="replace")[-1200:] if log.exists() else ""
                 value = states.get(key, {})
                 states[key] = {"status": "downloading" if code is None else "complete" if code == 0 else "error",
-                               "detail": value.get('message') or ('Connecting to the model repositoryâ€¦' if code is None else tail),
+                               "detail": value.get('message') or ('Connecting to the model repository…' if code is None else tail),
                                "log": tail}
             return {"models": self.models.status(), "pdf_ready": (self.root / "models" / "docling" / "ready.json").exists(),
                     "downloads": states, "defaults": DEFAULT_CONFIG, "data_path": str(self.root),
@@ -383,6 +495,17 @@ class Studio:
                 return copy.deepcopy(self.jobs[p["id"]])
         if method == "progress":
             return self.progress(p["id"], p.get("since", 0))
+        if method == "trial":
+            return self.start_trial(p)
+        if method == "trial_status":
+            with self.lock:
+                return copy.deepcopy(self.trial)
+        if method == "cancel_trial":
+            with self.lock:
+                if self.trial_active():
+                    self.trial_cancel.set()
+                    self.trial["message"] = "Stopping after the current item…"
+            return True
         if method == "history":
             with self.lock:
                 return [{k: j[k] for k in ("id", "document_name", "created", "status", "config")} for j in sorted(self.jobs.values(), key=lambda j: j["created"], reverse=True)]
@@ -391,7 +514,7 @@ class Studio:
                 id = p["id"]
                 if id in self.cancel and self.jobs[id]["status"] in ("queued", "loading", "running", "preflight"):
                     self.cancel[id].set()
-                    self._update(id, status="pausing", message="Pausing after the current operationâ€¦")
+                    self._update(id, status="pausing", message="Pausing after the current operation…")
             return True
         if method == "resume":
             with self.lock:
@@ -401,7 +524,7 @@ class Studio:
                 if self.active():
                     raise ValueError("Another analysis is still active.")
                 self.cancel[id] = threading.Event()
-                self._update(id, status="queued", message="Resumingâ€¦")
+                self._update(id, status="queued", message="Resuming…")
                 self.executor.submit(self._run, id)
             return True
         if method == "setup":
@@ -410,6 +533,7 @@ class Studio:
 
     def close(self):
         self.closed = True
+        self.trial_cancel.set()
         for event in self.cancel.values():
             event.set()
         for proc in self.downloads.values():

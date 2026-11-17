@@ -1,0 +1,51 @@
+/* Rubric trial: footer launcher, estimate, and the trial dialog. Uses the app's theme tokens. */
+.trial-launch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+#trialBtn{width:auto;flex:0 0 auto;padding:7px 11px;font-size:11px;gap:7px;justify-content:flex-start}
+#trialBtn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#trialBtn:disabled{opacity:.45;cursor:default}
+#judgeEstimate{font-size:10px;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+
+.trial-dialog{width:980px;display:flex;flex-direction:column;gap:14px;padding:26px 28px}
+.trial-dialog:not([open]){display:none}
+.trial-eyebrow{font-size:8px;letter-spacing:1.5px;font-weight:700;color:var(--muted);margin-bottom:6px}
+.trial-summary{margin:0;font-size:12px;line-height:1.55;color:var(--text);font-variant-numeric:tabular-nums}
+.trial-summary.error{color:#f1a39b}
+.trial-meter{height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+.trial-meter i{display:block;height:100%;width:0;background:var(--accent);border-radius:4px;transition:width .3s ease}
+.trial-insights:empty{display:none}
+.trial-chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.trial-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border:1px solid var(--line);border-radius:999px;font-size:11px;background:var(--field)}
+.trial-chip i{width:8px;height:8px;border-radius:50%}
+.trial-chip b{font-weight:700;font-variant-numeric:tabular-nums}
+.trial-chip.empty{opacity:.45}
+.trial-mean{margin-left:auto;font-size:11px;color:var(--muted)}
+.trial-mean b{color:var(--text)}
+.trial-note{margin:10px 0 0;padding:9px 12px;border-radius:8px;font-size:11px;line-height:1.5;background:color-mix(in srgb,#f0c674 12%,var(--field));border:1px solid color-mix(in srgb,#f0c674 35%,var(--line))}
+
+.trial-list{display:flex;flex-direction:column;gap:8px;overflow:auto;min-height:120px;max-height:52vh;padding-right:4px}
+.trial-item{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:20px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.trial-item.pending{min-height:72px;background:linear-gradient(90deg,var(--card),var(--field),var(--card));background-size:200% 100%;animation:trial-shimmer 1.4s linear infinite}
+@keyframes trial-shimmer{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.trial-item.pending{animation:none}.trial-meter i{transition:none}}
+.trial-meta{font-size:10px;color:var(--muted);margin-bottom:6px;font-variant-numeric:tabular-nums}
+.trial-source p{margin:0;font-size:12px;line-height:1.6;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.trial-source img{display:block;max-width:100%;max-height:150px;border-radius:8px;object-fit:contain}
+.trial-top{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:13px}
+.trial-top i{width:10px;height:10px;border-radius:50%;flex:none}
+.trial-top strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trial-top span{font-variant-numeric:tabular-nums;color:var(--muted)}
+.trial-dist{display:grid;grid-template-columns:88px 1fr 34px;gap:10px;align-items:center;font-size:10px;margin:5px 0;color:var(--muted)}
+.trial-dist.best{color:var(--text)}
+.trial-dist>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trial-dist>span:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.trial-error{margin:0;font-size:11px;line-height:1.5;color:#f1a39b}
+
+.trial-actions{display:flex;align-items:center;gap:10px;padding-top:4px}
+.trial-count{display:flex;flex-direction:row;align-items:center;gap:10px;margin:0 auto 0 0;padding:0;font-size:11px;color:var(--muted)}
+.trial-count select{width:130px;margin:0}
+.trial-actions .secondary{width:auto;padding:9px 14px;font-size:11px}
+.trial-actions .primary{width:auto;min-width:140px;padding:10px 16px;font-size:12px}
+.trial-actions .primary svg{width:14px;height:14px}
+#trialJudge:disabled{opacity:.45;cursor:default}
+
+@media (max-width:760px){.trial-item{grid-template-columns:1fr}.trial-actions{flex-wrap:wrap}}
