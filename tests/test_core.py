@@ -121,3 +121,75 @@ def test_input_limit_fails_without_partial_scores(tmp_path):
     assert failed["results"] == []
     assert "No text was truncated" in failed["message"]
     studio.close()
+
+
+def _run_to_completion(tmp_path, count=4):
+    studio = Studio(tmp_path)
+    studio.models = StubModels()
+    folder = tmp_path / "models" / "knowline"
+    folder.mkdir(exist_ok=True)
+    (folder / "ready.json").write_text('{}')
+    doc = studio.save_document(assemble("s.txt", [{"text": "Line " + str(i), "page": None} for i in range(count)]))
+    job = studio.start({"document_id": doc["id"], "config": DEFAULT_CONFIG})
+    done = await_status(studio, job["id"], {"complete"})
+    return studio, done
+
+
+def test_results_are_appended_not_embedded(tmp_path):
+    studio, done = _run_to_completion(tmp_path)
+    meta = json.loads((tmp_path / "runs" / (done["id"] + ".json")).read_text(encoding="utf-8"))
+    assert "results" not in meta and meta["storage"] == 2
+    lines = (tmp_path / "runs" / (done["id"] + ".results.jsonl")).read_text(encoding="utf-8").splitlines()
+    assert [json.loads(l)["index"] for l in lines] == [0, 1, 2, 3]
+    studio.close()
+
+
+def test_progress_returns_only_new_results_without_chunks(tmp_path):
+    studio, done = _run_to_completion(tmp_path)
+    p = studio.call("progress", {"id": done["id"], "since": 3})
+    assert p["status"] == "complete" and p["count"] == 4 and p["total"] == 4
+    assert [r["index"] for r in p["results"]] == [3]
+    assert "chunks" not in p
+    assert studio.call("progress", {"id": done["id"], "since": 4})["results"] == []
+    for bad in (-1, "2", True):
+        with pytest.raises(ValueError):
+            studio.call("progress", {"id": done["id"], "since": bad})
+    studio.close()
+
+
+def test_legacy_run_with_embedded_results_is_migrated(tmp_path):
+    studio, done = _run_to_completion(tmp_path)
+    studio.close()
+    runs = tmp_path / "runs"
+    (runs / (done["id"] + ".results.jsonl")).unlink()
+    legacy = {k: v for k, v in done.items() if k != "storage"}
+    (runs / (done["id"] + ".json")).write_text(json.dumps(legacy), encoding="utf-8")
+    reopened = Studio(tmp_path)
+    assert reopened.call("job", {"id": done["id"]})["results"] == done["results"]
+    assert "results" not in json.loads((runs / (done["id"] + ".json")).read_text(encoding="utf-8"))
+    assert (runs / (done["id"] + ".results.jsonl")).exists()
+    reopened.close()
+
+
+def test_torn_results_tail_is_dropped_and_resumable(tmp_path):
+    studio, done = _run_to_completion(tmp_path)
+    studio.close()
+    stored = tmp_path / "runs" / (done["id"] + ".results.jsonl")
+    lines = stored.read_text(encoding="utf-8").splitlines(keepends=True)
+    stored.write_text("".join(lines[:2]) + lines[2][: len(lines[2]) // 2], encoding="utf-8")
+    meta_path = tmp_path / "runs" / (done["id"] + ".json")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta["status"] = "running"
+    meta_path.write_text(json.dumps(meta), encoding="utf-8")
+    reopened = Studio(tmp_path)
+    reopened.models = StubModels()
+    job = reopened.call("job", {"id": done["id"]})
+    assert job["status"] == "paused" and [r["index"] for r in job["results"]] == [0, 1]
+    assert stored.read_text(encoding="utf-8").count("\n") == 2
+    reopened.call("resume", {"id": done["id"]})
+    finished = await_status(reopened, done["id"], {"complete"})
+    assert [r["index"] for r in finished["results"]] == [0, 1, 2, 3]
+    reopened.close()
+    again = Studio(tmp_path)
+    assert [r["index"] for r in again.call("job", {"id": done["id"]})["results"]] == [0, 1, 2, 3]
+    again.close()

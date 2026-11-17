@@ -38,6 +38,44 @@ def atomic_json(path, obj):
     tmp.replace(path)
 
 
+# Run storage: runs/<id>.json holds the job without results; runs/<id>.results.jsonl holds one
+# result per line, appended as each item completes. Older runs embedded "results" in the JSON file
+# and are migrated on load.
+RUN_STORAGE = 2
+
+
+def results_path(runs, id):
+    return Path(runs) / (id + ".results.jsonl")
+
+
+def write_results(path, results):
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8")
+    tmp.replace(path)
+
+
+def read_results(path):
+    """Read consecutive results. A torn or out-of-order tail (e.g. a crash mid-write) is dropped and
+    the file rewritten so later appends start on a clean line."""
+    if not path.exists():
+        return []
+    results, clean = [], True
+    with open(path, encoding="utf-8") as stream:
+        for line in stream:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                clean = False
+                break
+            if not line.endswith("\n") or not isinstance(row, dict) or row.get("index") != len(results):
+                clean = False
+                break
+            results.append(row)
+    if not clean:
+        write_results(path, results)
+    return results
+
+
 def validate_config(value):
     c = copy.deepcopy(value)
     if not isinstance(c.get('model'), str) or not c['model']:
@@ -85,11 +123,20 @@ class Studio:
         for path in (self.root / "runs").glob("*.json"):
             try:
                 job = json.loads(path.read_text(encoding="utf-8"))
+                stored = results_path(self.root / "runs", job["id"])
+                if job.get("storage") != RUN_STORAGE:
+                    # Legacy run: move embedded results into the append-only file, then drop them from the JSON.
+                    write_results(stored, job.get("results", []))
+                    job["results"] = job.get("results", [])
+                    job["storage"] = RUN_STORAGE
+                    self._save(job)
+                else:
+                    job["results"] = read_results(stored)
                 if job["status"] in ("running", "loading", "preflight", "queued", "pausing"):
                     job["status"] = "paused"
                     job["message"] = "Interrupted last session. Resume to continue."
                 self.jobs[job["id"]] = job
-            except (ValueError, KeyError):
+            except (ValueError, KeyError, TypeError):
                 continue
 
     def _document(self, id):
@@ -107,7 +154,26 @@ class Studio:
         return doc
 
     def _save(self, job):
-        atomic_json(self.root / "runs" / (job["id"] + ".json"), job)
+        """Persist job metadata. Results are stored separately; see _append_result."""
+        atomic_json(self.root / "runs" / (job["id"] + ".json"),
+                    {**{k: v for k, v in job.items() if k != "results"}, "storage": RUN_STORAGE})
+
+    def _append_result(self, job, row):
+        with open(results_path(self.root / "runs", job["id"]), "a", encoding="utf-8") as stream:
+            stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        job["results"].append(row)
+
+    def progress(self, id, since=0):
+        """Status plus only the results added after `since`, without chunks, for cheap polling."""
+        if type(since) is not int or since < 0:
+            raise ValueError("Invalid progress position.")
+        with self.lock:
+            job = self.jobs[id]
+            return {"status": job["status"], "message": job.get("message"), "device": job.get("device"),
+                    "elapsed_seconds": job.get("elapsed_seconds"), "total": len(job["chunks"]),
+                    "count": len(job["results"]), "results": copy.deepcopy(job["results"][since:])}
 
     def _update(self, id, **values):
         with self.lock:
@@ -149,10 +215,10 @@ class Studio:
                     return
                 answer = self.models.predict(self._prepare(chunks[index], config, contexts[index]), config)
                 with self.lock:
-                    job["results"].append({"index": index, **answer})
+                    # Append one line instead of rewriting the whole run, so saving stays constant-time per item.
+                    self._append_result(job, {"index": index, **answer})
                     job["message"] = f"{len(job['results'])} / {len(chunks)}"
                     job["elapsed_seconds"] = round(time.monotonic() - started, 2)
-                    self._save(job)
             self._update(id, status="complete", message="Analysis complete. Saved on this computer.")
         except Exception as exc:
             self._update(id, status="error", message=str(exc))
@@ -315,6 +381,8 @@ class Studio:
         if method == "job":
             with self.lock:
                 return copy.deepcopy(self.jobs[p["id"]])
+        if method == "progress":
+            return self.progress(p["id"], p.get("since", 0))
         if method == "history":
             with self.lock:
                 return [{k: j[k] for k in ("id", "document_name", "created", "status", "config")} for j in sorted(self.jobs.values(), key=lambda j: j["created"], reverse=True)]
