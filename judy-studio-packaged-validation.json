@@ -1,0 +1,136 @@
+{
+  "checks": [
+    {
+      "model": "gliclass",
+      "device": "cuda",
+      "seconds": 21.16,
+      "ordinal": [
+        {
+          "probabilities": [
+            0.9971991542774626,
+            0.0020174320778141895,
+            0.0004035118232062288,
+            0.00024474228272813674,
+            0.0001351595387888232
+          ],
+          "label_index": 0,
+          "certainty": 0.9971991542774626,
+          "score": 0.10248301818915875,
+          "tokens": 151,
+          "provider_scores": [
+            0.9971991777420044,
+            0.002017432125285268,
+            0.0004035118327010423,
+            0.00024474228848703206,
+            0.00013515954196918756
+          ],
+          "provider_output": [
+            [
+              {
+                "label": "Calm: Little uncertainty, conflict, or anticipation of consequences.",
+                "score": 0.9971991777420044,
+                "initial_score": 1.0
+              }
+            ]
+          ]
+        },
+        {
+          "probabilities": [
+            0.13370640177409643,
+            0.10014146267946175,
+            0.2523094042447387,
+            0.3387741941578926,
+            0.1750685371438105
+          ],
+          "label_index": 3,
+          "certainty": 0.3387741941578926,
+          "score": 58.03392505544648,
+          "tokens": 158,
+          "provider_scores": [
+            0.13370640575885773,
+            0.10014146566390991,
+            0.2523094117641449,
+            0.3387742042541504,
+            0.17506854236125946
+          ],
+          "provider_output": [
+            [
+              {
+                "label": "High: Strong suspense or conflict; a consequential outcome feels near.",
+                "score": 0.3387742042541504,
+                "initial_score": 0.8526812195777893
+              }
+            ]
+          ]
+        }
+      ],
+      "categories": {
+        "probabilities": [
+          0.0002780309655950489,
+          0.9997219690344049
+        ],
+        "label_index": 1,
+        "certainty": 0.9997219690344049,
+        "score": null,
+        "tokens": 60,
+        "provider_scores": [
+          0.0002780309587251395,
+          0.9997219443321228
+        ],
+        "provider_output": [
+          [
+            {
+              "label": "Outdoors: In the open air.",
+              "score": 0.9997219443321228,
+              "initial_score": 1.0
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "model": "knowline",
+      "device": "cuda",
+      "seconds": 6.14,
+      "ordinal": [
+        {
+          "probabilities": [
+            0.9666524263316185,
+            0.029190373734626525,
+            0.0027151279335227148,
+            0.0009988395920692054,
+            0.0004432324081630837
+          ],
+          "label_index": 0,
+          "certainty": 0.9666524263316185,
+          "score": 0.9847519502632975,
+          "tokens": 480
+        },
+        {
+          "probabilities": [
+            0.005427150048184465,
+            0.006968598337422221,
+            0.06211044630672255,
+            0.16883370256680014,
+            0.7566601027408707
+          ],
+          "label_index": 4,
+          "certainty": 0.7566601027408707,
+          "score": 91.60827524036877,
+          "tokens": 494
+        }
+      ],
+      "categories": {
+        "probabilities": [
+          0.006488269621344514,
+          0.9935117303786555
+        ],
+        "label_index": 1,
+        "certainty": 0.9935117303786555,
+        "score": null,
+        "tokens": 270
+      }
+    }
+  ],
+  "passed": true
+}

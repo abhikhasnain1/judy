@@ -1,0 +1,7 @@
+{
+  "packaged_ui_files": 45,
+  "source_matches_package": true,
+  "backend_tests_passed": 35,
+  "ui_assertions_passed": 25,
+  "responsive_capture_errors": 0
+}

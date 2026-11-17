@@ -1,0 +1,20 @@
+# Packaged PyInstaller builds (multi-GB, rebuilt from Judy.spec)
+/App/
+/App 02/
+/Judy/
+/build/
+/dist/
+
+# User data: documents, media, runs, settings, model weights
+/data/
+/exports/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# UI build
+ui-build/node_modules/

@@ -1,0 +1,28 @@
+{
+  "passed": true,
+  "device": "cuda",
+  "seconds": 37.62,
+  "frames": 2,
+  "results": [
+    {
+      "probabilities": [
+        0.998611476584897,
+        0.0013885234151029512
+      ],
+      "label_index": 0,
+      "certainty": 0.998611476584897,
+      "score": null,
+      "tokens": 255
+    },
+    {
+      "probabilities": [
+        0.00041084853259215837,
+        0.9995891514674078
+      ],
+      "label_index": 1,
+      "certainty": 0.9995891514674078,
+      "score": null,
+      "tokens": 255
+    }
+  ]
+}

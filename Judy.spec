@@ -1,0 +1,39 @@
+# Build: python -m PyInstaller NarrativeStudio.spec --distpath AppBuild --workpath <scratch>
+from pathlib import Path
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules, copy_metadata
+
+root = Path(SPECPATH)
+datas = [(str(root / 'ui'), 'ui'), (str(root / 'vendor'), 'vendor'), (str(root / 'sample.txt'), '.')]
+binaries = []
+hiddenimports = ['download_models', 'accelerate', 'pysbd', 'charset_normalizer', 'transformers.models.qwen3_5',
+                 'transformers.models.deberta_v2', 'transformers.models.rt_detr', 'transformers.models.rt_detr_v2',
+                 'transformers.models.auto.modeling_auto', 'transformers.models.auto.tokenization_auto']
+for package in ['gliclass', 'docling', 'docling_core', 'docling_ibm_models', 'rapidocr', 'onnxruntime']:
+    d, b, h = collect_all(package)
+    datas += d
+    binaries += b
+    hiddenimports += h
+datas += collect_data_files('transformers', include_py_files=True)
+datas += copy_metadata('transformers')
+datas += copy_metadata('torch')
+datas += copy_metadata('huggingface_hub')
+datas += copy_metadata('safetensors')
+datas += copy_metadata('tokenizers')
+a = Analysis([str(root / 'desktop.py')], pathex=[str(root)], binaries=binaries, datas=datas,
+             hiddenimports=hiddenimports, hookspath=[], runtime_hooks=[],
+             excludes=['PyQt5','PyQt6','PySide2','tkinter','tensorflow','jax','jaxlib','matplotlib.tests','IPython','notebook'],
+             noarchive=False)
+# Diagnostics are optional source modules; their dependencies are already in the application graph.
+a.datas.append(('studio/verify.py', str(root / 'studio' / 'verify.py'), 'DATA'))
+# Qt uses Windows' ICU API. An unrelated Poppler directory on PATH can otherwise
+# shadow it with an incompatible ICU DLL during dependency discovery.
+a.binaries = [entry for entry in a.binaries if entry[0].lower() != 'icuuc.dll']
+import docling_parse
+pdf_resources = Path(docling_parse.__file__).parent / 'pdf_resources'
+for asset in pdf_resources.rglob('*'):
+    if asset.is_file():
+        a.datas.append(('docling_parse/pdf_resources/' + asset.relative_to(pdf_resources).as_posix(), str(asset), 'DATA'))
+pyz = PYZ(a.pure)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='Judy', icon=str(root / 'ui' / 'icon.ico'), debug=False,
+          bootloader_ignore_signals=False, strip=False, upx=False, console=False)
+coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name='Judy')

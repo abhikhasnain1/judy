@@ -1,0 +1,108 @@
+'use strict';
+window.VIZ=(()=>{
+const PALETTES=window.JUDY_PALETTES;
+const TYPES={area:{name:'Trajectory',description:'Score through the sequence',span:8,height:300},radial:{name:'Orbit',description:'Sequence clockwise · radius = score',span:4,height:300},stream:{name:'Probability river',description:'All label probabilities · stacked to 100%',span:6,height:260},heatmap:{name:'Probability matrix',description:'Each item × each label',span:6,height:260},ridge:{name:'Ridges',description:'Score distribution within each winning label',span:4,height:260},distribution:{name:'Distribution',description:'Items per score interval',span:4,height:260},scatter:{name:'Certainty map',description:'Score × top-label probability',span:4,height:260},ranked:{name:'Ranked lollipops',description:'Highest scores',span:6,height:300},delta:{name:'Changes',description:'Difference from the previous item',span:6,height:300},cumulative:{name:'Percentile curve',description:'Cumulative share at or below each score',span:4,height:260},transitions:{name:'Label transitions',description:'Directed changes between consecutive items',span:4,height:260},treemap:{name:'Label landscape',description:'Area = share of winning labels',span:4,height:260}};
+const uid=()=>Math.random().toString(36).slice(2,10);
+function defaults(type,index=0){return {id:uid(),type,title:TYPES[type].name,span:TYPES[type].span,height:TYPES[type].height,palette:'global',theme:'global',axes:true,grid:false,labels:false,legend:true,smooth:0,lineWidth:2.5,fill:.3,pointSize:5,opacity:.9,rotation:-90,innerRadius:52,bins:12,maxItems:16,gap:3,sort:'descending',start:1,end:0,window:1,threshold:50,showThreshold:false,reverse:false,showSubtitle:false,fontSize:12,background:'auto',customBackground:'#191c24'};}
+const defaultCards=()=>Object.keys(TYPES).map(type=>({...defaults(type),span:['area','stream','heatmap','ranked'].includes(type)?8:4,height:288}));
+const alpha=(c,a)=>{const h=c.replace('#','');return `rgba(${parseInt(h.slice(0,2),16)},${parseInt(h.slice(2,4),16)},${parseInt(h.slice(4,6),16)},${a})`;};
+function swatches(key,mode='dark'){const p=PALETTES[key]||PALETTES.aurora;return [...(mode==='light'?p.lightColors:p.colors)];}
+function colors(card,global){const list=swatches(card.palette==='global'?global.palette:card.palette,card.theme==='global'?global.theme:card.theme);return card.reverse?list.reverse():list;}
+function theme(card,global){const light=(card.theme==='global'?global.theme:card.theme)==='light';const palette=PALETTES[card.palette==='global'?global.palette:card.palette]||PALETTES.aurora;return {light,bg:card.background==='custom'?card.customBackground:light?palette.lightBackground:palette.background,text:light?'#29352F':'#ECF0F7',muted:light?'#64736C':'#9BA6BA',grid:light?'#293D3714':'#DBE6FA12'};}
+function contrastInk(hex){const rgb=hex.replace('#','').match(/../g).map(v=>{const n=parseInt(v,16)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;});return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722>.3?'#17242B':'#FFFFFF';}
+function rowsFor(card,job){return job.results.filter(r=>r.index>=Math.max(0,card.start-1)&&(!card.end||r.index<card.end));}
+function metric(row,job){return job.config.mode==='ordinal'?row.score:row.certainty*100;}
+function labelColor(index,list,total){return list[Math.round(index*(list.length-1)/Math.max(1,total-1))];}
+function describe(card,job){const category=job.config.mode==='categories';if(!category)return TYPES[card.type].description;return ({area:'Top-label probability through the sequence',radial:'Sequence clockwise · radius = certainty',ridge:'Certainty distribution by winning category',distribution:'Items per certainty interval',scatter:'Certainty × category',ranked:'Highest top-label probabilities',delta:'Change in top-label probability',cumulative:'Cumulative share at or below each certainty'})[card.type]||TYPES[card.type].description;}
+function make(card,job,global,exporting=false){
+ const rows=rowsFor(card,job),cfg=job.config,k=cfg.options.length,cs=colors(card,global),t=theme(card,global),ordinal=cfg.mode==='ordinal',metricName=ordinal?'Score':'Certainty',vals=rows.map(r=>metric(r,job)),labels=cfg.options.map(o=>o.label),col=i=>cfg.mode==='categories'&&Number.isFinite(cfg.options[i].colorSlot)?cs[Math.round(cfg.options[i].colorSlot*(cs.length-1))]:labelColor(i,cs,k),n=rows.length;
+ const font=Math.max(11,card.fontSize), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const gradient=(color,opacity=card.fill)=>new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:alpha(color,opacity)},{offset:1,color:alpha(color,0)}]);
+ const axis=(type,name)=>({type,name:card.axes?name:'',nameTextStyle:{fontFamily:'Manrope',fontSize:font-1,color:t.muted,padding:[0,0,3,0]},axisLabel:{show:card.axes,color:t.muted,fontFamily:'Manrope',fontSize:font-1,hideOverlap:true,margin:12,showMinLabel:true,showMaxLabel:true},axisLine:{show:false},axisTick:{show:false},splitLine:{show:card.grid,lineStyle:{color:t.grid,type:'dashed'}}});
+ const option={backgroundColor:t.bg,animation:!exporting&&!matchMedia('(prefers-reduced-motion:reduce)').matches,animationDuration:0,animationDurationUpdate:0,textStyle:{fontFamily:'Manrope',color:t.text,fontSize:font},color:cs,grid:{left:card.axes?52:20,right:30,top:36,bottom:card.axes?52:20,containLabel:false},tooltip:{show:true,showContent:false,trigger:'item'},series:[]};
+ const xy=()=>{option.xAxis={...axis('value','Position %'),min:0,max:100,splitNumber:4};option.yAxis={...axis('value',metricName),min:0,max:100,splitNumber:4};};
+ const points=rows.map((r,i)=>({value:[job.chunks[r.index].position,vals[i]],_row:r,itemStyle:{color:col(r.label_index)}}));
+ const valueOf=i=>card.window>1?vals.slice(Math.max(0,i-card.window+1),i+1).reduce((a,b)=>a+b,0)/Math.min(i+1,card.window):vals[i];
+ if(card.type==='area'){
+  xy();option.yAxis.splitLine.show=card.grid;option.series=[{type:'line',data:points.map((p,i)=>({...p,value:[p.value[0],valueOf(i)]})),smooth:card.smooth,showSymbol:card.labels||n<50,symbolSize:card.pointSize,lineStyle:{width:card.lineWidth,color:new echarts.graphic.LinearGradient(0,0,1,0,cs.map((c,i)=>({offset:i/(cs.length-1),color:c})))},itemStyle:{color:cs[0]},areaStyle:{color:gradient(cs[0])},label:{show:card.labels&&card.valueLabels,formatter:p=>p.value[1].toFixed(0),fontSize:font-1,color:t.text},markLine:card.showThreshold?{symbol:'none',label:{formatter:String(card.threshold),fontSize:font-1},lineStyle:{color:cs[3],type:'dashed'},data:[{yAxis:card.threshold}]}:undefined}];
+ }else if(card.type==='radial'){
+  const data=rows.map((r,i)=>({name:labels[r.label_index],value:vals[i],_row:r,itemStyle:{color:col(r.label_index),opacity:card.opacity}}));
+  option.polar={radius:[Math.max(48,card.innerRadius)+'%','80%'],center:['50%','45%']};option.angleAxis={type:'category',data:rows.map(r=>'#'+(r.index+1)),startAngle:-card.rotation,clockwise:true,axisLine:{show:false},axisTick:{show:false},axisLabel:{show:card.labels,color:t.muted,fontSize:font-2,interval:Math.max(0,Math.floor(n/12))}};option.radiusAxis={min:0,max:100,axisLine:{show:false},axisTick:{show:false},axisLabel:{show:false},splitLine:{show:card.grid,lineStyle:{color:t.grid}}};option.series=labels.map((name,j)=>({name,type:'bar',coordinateSystem:'polar',data:data.map((d,i)=>({...d,value:rows[i].label_index===j?d.value:null})),barGap:'-100%',barCategoryGap:card.gap+'%',roundCap:true,itemStyle:{color:col(j)}}));
+  const mean=n?vals.reduce((a,b)=>a+b,0)/n:0;option.graphic=[{id:'orbit-value',type:'text',left:'center',top:'35%',silent:true,style:{text:mean.toFixed(1),font:'650 26px Manrope',fill:t.text}},{id:'orbit-label',type:'text',left:'center',top:'48%',silent:true,style:{text:'Mean '+metricName.toLowerCase(),font:'10px Manrope',fill:t.muted}}];
+ }else if(card.type==='stream'){
+  xy();option.yAxis.name=card.axes?'Probability %':'';option.series=labels.map((label,j)=>({name:label,type:'line',stack:'probability',symbol:'none',smooth:card.smooth,lineStyle:{width:.5,color:col(j)},itemStyle:{color:col(j)},areaStyle:{color:col(j),opacity:card.opacity},data:rows.map(r=>({value:[job.chunks[r.index].position,r.probabilities[j]*100],_row:r}))}));
+ }else if(card.type==='heatmap'){
+  option.grid.left=card.axes?85:18;option.xAxis={...axis('category',''),data:rows.map(r=>r.index+1),axisLabel:{show:card.axes,color:t.muted,fontSize:font-1,interval:Math.max(0,Math.floor(n/7))},splitArea:{show:false}};option.yAxis={...axis('category',''),data:labels,inverse:true,axisLabel:{show:card.axes,color:t.muted,fontSize:font-1,width:65,overflow:'truncate'}};
+  option.series=[{type:'heatmap',data:rows.flatMap((r,i)=>r.probabilities.map((p,j)=>({value:[i,j,p],_row:r,itemStyle:{color:alpha(cs[0],.06+p*.94),borderWidth:card.gap/3,borderColor:t.bg,borderRadius:card.gap}}))),label:{show:card.labels&&card.valueLabels,formatter:p=>Math.round(p.value[2]*100),fontSize:font-2,color:t.text}}];
+ }else if(card.type==='ridge'){
+  const bins=card.bins,hist=Array.from({length:k},()=>Array(bins).fill(0));rows.forEach((r,i)=>hist[r.label_index][Math.min(bins-1,Math.floor(vals[i]/100*bins))]++);const max=Math.max(1,...hist.flat());
+  option.grid={left:card.axes?85:16,right:18,top:16,bottom:30};option.xAxis={...axis('value',metricName),min:0,max:100,splitNumber:4};option.yAxis={...axis('category',''),data:labels,inverse:true,axisLabel:{show:card.axes,color:t.muted,fontSize:font-1,width:65,overflow:'truncate'}};
+  option.series=[{type:'custom',data:hist.map((h,i)=>[i]),renderItem:(params,api)=>{const j=api.value(0),baseline=api.coord([0,j])[1]+7,amplitude=Math.min(34,api.size([0,1])[1]*.7);let points=[[api.coord([0,j])[0],baseline]];hist[j].forEach((count,b)=>points.push([api.coord([(b+.5)*100/bins,j])[0],baseline-count/max*amplitude]));points.push([api.coord([100,j])[0],baseline]);return {type:'polygon',shape:{points},style:{fill:gradient(col(j),.65),stroke:col(j),lineWidth:card.lineWidth/2,opacity:card.opacity}};},tooltip:{show:false}}];
+ }else if(card.type==='distribution'){
+  const bins=card.bins,hist=Array.from({length:bins},(_,i)=>({name:`${Math.round(i*100/bins)}–${Math.round((i+1)*100/bins)}`,value:0,itemStyle:{color:cs[Math.min(cs.length-1,Math.floor(i/bins*cs.length))],borderRadius:[5,5,0,0]}}));vals.forEach(v=>hist[Math.min(bins-1,Math.floor(v/100*bins))].value++);
+  option.xAxis={...axis('category',metricName),data:hist.map(h=>h.name),axisLabel:{show:card.axes,color:t.muted,fontSize:font-2,interval:Math.max(0,Math.floor(bins/5))}};option.yAxis={...axis('value','Items'),minInterval:1};option.series=[{type:'bar',data:hist,barCategoryGap:card.gap*2+'%',itemStyle:{opacity:card.opacity},label:{show:card.labels&&card.valueLabels,position:'top',color:t.text,fontSize:font}}];
+ }else if(card.type==='scatter'){
+  xy();option.xAxis.name=card.axes?(ordinal?'Score':'Certainty %'):'';option.yAxis.name=card.axes?(ordinal?'Certainty %':'Category'):'';
+  if(!ordinal)option.yAxis={...axis('category',''),data:labels,axisLabel:{show:card.axes,color:t.muted,fontSize:font-1,width:65,overflow:'truncate'}};
+  option.series=[{type:'scatter',symbolSize:card.pointSize*2.5,data:rows.map((r,i)=>({value:[vals[i],ordinal?r.certainty*100:r.label_index],_row:r,itemStyle:{color:col(r.label_index),opacity:card.opacity,borderColor:alpha(col(r.label_index),.3),borderWidth:4,shadowColor:alpha(col(r.label_index),.25),shadowBlur:12}})),label:{show:card.labels&&card.valueLabels,formatter:p=>'#'+(p.data._row.index+1),position:'top',color:t.text,fontSize:font-1}}];
+ }else if(card.type==='ranked'){
+  let sorted=rows.map((r,i)=>({r,value:vals[i]}));if(card.sort!=='sequence')sorted.sort((a,b)=>card.sort==='ascending'?a.value-b.value:b.value-a.value);sorted=sorted.slice(0,card.maxItems);
+  option.grid={left:50,right:35,top:16,bottom:30};option.xAxis={...axis('value',metricName),min:0,max:100,splitNumber:4};option.yAxis={...axis('category',''),data:sorted.map(p=>'#'+(p.r.index+1)),inverse:true};
+  const data=sorted.map(p=>({value:p.value,_row:p.r,itemStyle:{color:alpha(col(p.r.label_index),.6),borderRadius:5}}));option.series=[{type:'bar',data,barWidth:Math.max(2,card.lineWidth),z:1},{type:'scatter',data:sorted.map((p,i)=>({value:[p.value,i],_row:p.r,itemStyle:{color:col(p.r.label_index)}})),symbolSize:card.pointSize*1.6,label:{show:card.labels&&card.valueLabels,position:'right',formatter:p=>p.value[0].toFixed(0),fontSize:font-1,color:t.text},z:3}];
+ }else if(card.type==='delta'){
+  xy();option.yAxis={...axis('value','Δ '+metricName),min:-100,max:100,splitNumber:4};option.series=[{type:'bar',barMaxWidth:28,data:rows.slice(1).map((r,i)=>({value:[job.chunks[r.index].position,vals[i+1]-vals[i]],_row:r,itemStyle:{color:vals[i+1]>=vals[i]?cs[0]:cs[cs.length-1],opacity:card.opacity,borderRadius:4}})),label:{show:card.labels&&card.valueLabels,position:'top',formatter:p=>(p.value[1]>0?'+':'')+p.value[1].toFixed(0),fontSize:font-1,color:t.muted},markLine:{symbol:'none',label:{show:false},lineStyle:{color:t.grid,type:'solid'},data:[{yAxis:0}]}}];
+ }else if(card.type==='cumulative'){
+  const sorted=vals.slice().sort((a,b)=>a-b);xy();option.xAxis.name=card.axes?metricName:'';option.yAxis.name=card.axes?(ordinal?'Items ≤ score %':'Items ≤ certainty %'):'';option.series=[{type:'line',step:'end',symbol:'none',lineStyle:{width:card.lineWidth,color:cs[2]},areaStyle:{color:gradient(cs[2],card.fill)},data:[[0,0],...sorted.map((v,i)=>[v,(i+1)/n*100]),[100,100]]}];
+ }else if(card.type==='transitions'){
+  const counts=Array(k).fill(0),edges={};rows.forEach(r=>counts[r.label_index]++);for(let i=1;i<n;i++){const a=rows[i-1].label_index,b=rows[i].label_index;if(a!==b){const key=a+':'+b;edges[key]=(edges[key]||0)+1;}}
+  option.series=[{type:'graph',layout:'circular',circular:{rotateLabel:false},left:55,right:55,top:40,bottom:40,roam:false,data:labels.map((name,i)=>({id:String(i),name,value:counts[i],symbolSize:14+Math.sqrt(counts[i]/Math.max(1,n))*42,itemStyle:{color:col(i)},label:{show:card.labels,color:t.text,fontSize:font-1,position:'bottom',width:80,overflow:'truncate'}})),links:Object.entries(edges).map(([key,value])=>{const [a,b]=key.split(':');return {source:a,target:b,value,lineStyle:{color:col(+a),width:1+Math.sqrt(value)*card.lineWidth/2,opacity:card.opacity*.6,curveness:.23}};}),edgeSymbol:['none','arrow'],edgeSymbolSize:6,lineStyle:{curveness:.23},emphasis:{focus:'adjacency'}}];
+ }else if(card.type==='treemap'){
+  const counts=Array(k).fill(0);rows.forEach(r=>counts[r.label_index]++);option.series=[{type:'treemap',roam:false,nodeClick:false,breadcrumb:{show:false},left:14,right:14,top:12,bottom:15,squareRatio:1.5,label:{show:card.labels,overflow:'truncate',width:100,padding:8,color:t.light?'#22342E':'#17242B',fontFamily:'Manrope',fontSize:font+1,formatter:p=>`${p.name}\n${Math.round(p.value/Math.max(1,n)*100)}%`},itemStyle:{gapWidth:card.gap,borderWidth:0,borderRadius:8},data:labels.map((name,i)=>({name,value:counts[i],label:{show:card.labels,color:contrastInk(col(i))},itemStyle:{color:col(i),opacity:card.opacity}})).filter(r=>r.value)}];
+ }
+ if(card.type==='area'){
+  option.series[0].showSymbol=false;option.series[0].name=metricName;
+  option.series.push(...labels.map((name,j)=>({name,type:'scatter',data:points.filter(p=>p._row.label_index===j),symbolSize:card.pointSize,itemStyle:{color:col(j),opacity:card.opacity}})));
+ }else if(card.type==='scatter'){
+  const original=option.series[0];option.series=labels.map((name,j)=>({...original,name,data:original.data.filter(p=>p._row.label_index===j),itemStyle:{color:col(j)}}));
+ }else if(card.type==='ranked'){
+  const original=option.series.pop();option.series.push(...labels.map((name,j)=>({...original,name,data:original.data.filter(p=>p._row.label_index===j),itemStyle:{color:col(j)}})));
+ }else if(card.type==='ridge'){
+  const original=option.series[0];option.series=labels.map((name,j)=>({...original,name,data:[[j]],itemStyle:{color:col(j)}}));
+ }else if(card.type==='transitions'){
+  option.series[0].categories=labels.map((name,i)=>({name,itemStyle:{color:col(i)}}));option.series[0].data.forEach((d,i)=>d.category=i);
+ }
+ if(card.legend!==false&&['area','radial','stream','scatter','ranked','ridge','transitions'].includes(card.type)){
+  option.legend={type:'scroll',data:labels.map((name,i)=>({name,icon:'circle',itemStyle:{color:col(i)}})),selectedMode:false,bottom:8,left:18,right:18,itemWidth:7,itemHeight:7,itemGap:15,textStyle:{fontFamily:'Manrope',fontSize:11,color:t.muted},pageIconColor:cs[0],pageIconInactiveColor:t.grid,pageTextStyle:{fontFamily:'Manrope',color:t.muted},pageIconSize:10};
+  option.grid.bottom=76;if(card.type==='transitions')option.series[0].bottom=62;
+ }
+ if(card.type==='heatmap'&&card.legend!==false){
+  option.grid.bottom=68;option.visualMap={show:true,type:'continuous',min:0,max:1,dimension:2,orient:'horizontal',left:'center',bottom:5,itemWidth:8,itemHeight:100,calculable:false,text:['100%','0%'],textStyle:{fontFamily:'Manrope',fontSize:10,color:t.muted},inRange:{color:[alpha(cs[0],.12),cs[0]]},showLabel:false};
+ }
+ if(!n)option.graphic=[{type:'text',left:'center',top:'middle',style:{text:'No results in this range',fill:t.muted,font:'12px Manrope'}}];
+ if(option.xAxis){
+  for(const a of [option.xAxis,option.yAxis])if(a.type==='value'&&a.max===100&&a.min===0)a.interval=25;
+  if(card.type==='delta')option.yAxis.interval=50;
+  for(const a of [option.xAxis,option.yAxis])if(a.type==='value'&&a.max===100&&a.min===0)a.interval=25;
+  if(card.type==='delta')option.yAxis.interval=50;
+  const names={area:['Position %',metricName],stream:['Position %','Probability %'],heatmap:['Item','Class'],ridge:[metricName,'Class'],distribution:[metricName,'Items'],scatter:[metricName,ordinal?'Certainty %':'Class'],ranked:[metricName,'Item'],delta:['Position %','Δ '+metricName],cumulative:[metricName,'Cumulative %']}[card.type];
+  option.xAxis.name='';option.yAxis.name='';
+  for(const [key,a]of [['x',option.xAxis],['y',option.yAxis]]){a.axisLabel={...a.axisLabel,fontFamily:'Manrope',fontSize:font-1,margin:12,hideOverlap:true,showMinLabel:true,showMaxLabel:true};if(key==='y')a.axisLabel.align='right';else a.axisLabel.align='center';}
+  option.grid.left=Math.max(option.grid.left,card.axes?(['heatmap','ridge'].includes(card.type)?92:54):18);option.grid.right=34;option.grid.top=card.axes?48:22;option.grid.bottom=card.axes?Math.max(42,option.grid.bottom):20;
+  if(names&&card.axes){const axisNames=names.map((name,i)=>(i?'↑ ':'→ ')+name);option.series.push(...axisNames.map(name=>({name,type:'line',data:[],silent:true,lineStyle:{opacity:0},itemStyle:{color:t.muted},tooltip:{show:false}})));const axisLegend={id:'axis-key',data:axisNames.map(name=>({name,icon:'none'})),selectedMode:false,left:18,right:18,top:7,itemWidth:0,itemHeight:0,itemGap:18,textStyle:{fontFamily:'Manrope',fontSize:10,color:t.muted},type:'scroll',pageIconSize:8,pageTextStyle:{color:t.muted}};option.legend=option.legend?[axisLegend,option.legend]:[axisLegend];}
+ }
+ if(card.type==='radial'&&!card.labels)option.graphic=[];
+ for(const series of option.series){series.labelLayout={hideOverlap:true};} return option;
+}
+function orbitGeometry(option,card,width,height,titleSpace=0){
+ const legend=card.legend!==false?38:12,available=Math.max(100,height-titleSpace-legend),outer=Math.max(45,Math.min(width*.42,available*.44)),inner=outer*Math.max(.48,Math.min(.72,card.innerRadius/100));
+ const cy=titleSpace+available/2;option.polar={center:[width/2,cy],radius:[inner,outer]};
+ const size=Math.max(17,Math.min(28,inner*.65));
+ if(!card.labels){option.graphic=[];return;}const current=option.graphic||[];
+ option.graphic=[{...(current.find(g=>g.id==='orbit-value')||{}),id:'orbit-value',type:'text',left:'center',top:cy-size*.7,style:{...(current.find(g=>g.id==='orbit-value')?.style||{}),font:`650 ${size}px Manrope`}},{...(current.find(g=>g.id==='orbit-label')||{}),id:'orbit-label',type:'text',left:'center',top:cy+size*.55,style:{...(current.find(g=>g.id==='orbit-label')?.style||{}),font:`${Math.max(8,Math.min(10,inner*.22))}px Manrope`}}];
+}
+return {PALETTES,swatches,TYPES,defaults,defaultCards,make,orbitGeometry,colors,theme,describe,rowsFor,metric,labelColor,alpha};
+})();
+
+
+
+

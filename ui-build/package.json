@@ -1,0 +1,11 @@
+{
+  "private": true,
+  "name": "judy-local-ui",
+  "scripts": {"build": "node build.mjs"},
+  "dependencies": {
+    "@shoelace-style/shoelace": "2.20.1",
+    "gridstack": "12.4.2",
+    "sortablejs": "1.15.6"
+  },
+  "devDependencies": {"esbuild": "0.25.12"}
+}

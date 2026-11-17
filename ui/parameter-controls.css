@@ -1,0 +1,32 @@
+/* Every editor inherits Judy's palette, including dynamically discovered options. */
+.model-dialog:has(.parameters-open){width:min(1100px,calc(100vw - 48px))}
+.model-dialog:has(.parameters-open) .model-layout{grid-template-columns:minmax(280px,.9fr) minmax(340px,1.1fr);gap:24px;height:68vh;max-height:68vh;overflow:hidden}
+.model-form.parameters-open{height:100%;max-height:none;overflow:hidden!important;display:flex;flex-direction:column}
+.model-form.parameters-open .model-parameter-pane{height:100%;min-height:0;display:flex;flex-direction:column}
+#providerFields{flex:1;min-height:0;overflow:auto;padding-right:8px}
+.model-parameter-pane>.popover-heading,.model-parameter-pane>.provider-actions,.model-parameter-pane>#providerStatus{flex-shrink:0}
+.model-parameter-pane>#providerStatus:empty{display:none}.model-parameter-pane>.provider-actions{position:static;margin-top:8px}
+.model-dialog:has(.parameters-open) .model-library{min-height:0;display:flex;flex-direction:column}.model-dialog:has(.parameters-open) #modelCards{flex:1;min-height:0;max-height:none}
+.model-form.parameters-open{min-width:0}.provider-common{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;padding-bottom:16px}
+.provider-device{grid-column:1/-1;margin:0!important;font-weight:600}.provider-setting{min-width:0;padding:10px 0}
+.provider-common .provider-setting{padding:0}.provider-label{display:flex;align-items:center;gap:7px;min-height:28px;margin-bottom:5px;font-size:11px;font-weight:650}
+.provider-label>span{flex:1;min-width:0}.provider-default{font-size:9px;font-weight:500;color:var(--muted);white-space:nowrap}.provider-label .icon{width:24px;height:24px;color:var(--muted);border-radius:7px;flex-shrink:0}
+.provider-label .icon:hover{background:var(--field);color:var(--accent)}.provider-control{min-width:0}
+.provider-control input:not([type=checkbox]),.provider-control textarea,.provider-add input{width:100%;min-width:0;box-sizing:border-box;font:11px/1.6 Manrope,sans-serif;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--field);color:var(--text);margin:0}
+.provider-control textarea{resize:none;min-height:64px;max-height:220px;overflow:auto!important}.provider-control .judy-select,.provider-device .judy-select{width:100%;min-width:0}.provider-help{color:var(--muted);font-size:10px;line-height:1.65;margin:6px 0 0}.provider-example{display:block;color:var(--muted);font-size:9px;line-height:1.5;margin-top:3px;overflow-wrap:anywhere}
+.provider-switch{display:flex!important;flex-direction:row!important;align-items:center;gap:9px;position:relative;min-height:37px;margin:0!important;cursor:pointer;font-weight:500!important;color:var(--text)}
+.provider-switch input{position:absolute;width:34px!important;height:21px!important;opacity:0;margin:0;cursor:pointer}.provider-switch i{width:34px;height:21px;border-radius:20px;background:var(--line);position:relative;flex-shrink:0;transition:background .18s}
+.provider-switch i:after{content:'';position:absolute;width:15px;height:15px;top:3px;left:3px;border-radius:50%;background:var(--text);transition:transform .18s,background .18s}.provider-switch input:checked+i{background:var(--accent)}.provider-switch input:checked+i:after{transform:translateX(13px);background:var(--accent-ink)}.provider-switch input:focus-visible+i{outline:2px solid var(--accent);outline-offset:3px}
+.provider-section>summary,.provider-advanced>summary,.provider-managed>summary{padding:5px 0;cursor:pointer}.provider-section[open]>summary{margin-bottom:8px}.provider-section .provider-setting+.provider-setting{border-top:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
+.provider-collection{border:1px solid var(--line);border-radius:10px;padding:8px;background:color-mix(in srgb,var(--field) 45%,var(--panel));min-width:0}.provider-collection>.provider-empty{display:inline-block;max-width:calc(100% - 32px)}.provider-collection>.icon{float:right}.provider-empty{font-size:10px;color:var(--muted);padding:6px 0}
+.provider-entry{display:grid;grid-template-columns:minmax(0,1fr) 25px;column-gap:6px;row-gap:4px;padding:7px 0;min-width:0}.provider-entry+.provider-entry{border-top:1px solid var(--line)}.provider-entry-label{grid-column:1;font-size:10px;color:var(--muted);font-weight:600}.provider-entry-control{grid-column:1;min-width:0}.provider-entry>.icon{grid-column:2;grid-row:1/3;align-self:center}.provider-entry .provider-collection{padding:7px;background:var(--panel)}
+.provider-collection .icon,.provider-add .icon{width:25px;height:28px;flex-shrink:0;border-radius:7px;color:var(--muted)}.provider-collection .icon:hover,.provider-add .icon:hover{color:var(--accent);background:var(--field)}
+.provider-add{display:flex;align-items:center;gap:6px;margin-top:8px;min-width:0}.provider-add>input{flex:1;width:0;font-size:10px}.provider-add>.judy-select{width:88px;min-width:88px}.provider-add>span{font-size:10px;color:var(--muted)}.provider-add .judy-select::part(combobox){padding-inline:7px}.provider-custom{border:0!important;padding:8px 0!important}.provider-custom>summary{font-size:10px;color:var(--muted)}
+.provider-advanced .provider-json{margin:10px 0;max-height:240px!important;resize:none;white-space:pre}.provider-advanced .secondary{width:auto;padding:8px 12px;font-size:10px}.provider-actions{position:sticky;bottom:0;padding:12px 0 4px;background:var(--panel);z-index:2;border-top:1px solid var(--line)}
+.provider-control [aria-invalid=true],#providerRaw[aria-invalid=true]{border-color:#de777b!important;box-shadow:0 0 0 2px #de777b20}.provider-control input:focus-visible,.provider-control textarea:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:1px}
+/* One rhythm for the workspace border and every internal gutter. */
+main{--workspace-gap:16px;--workspace-right:16px}
+.workspace-bar{padding:var(--workspace-gap) var(--workspace-right) var(--workspace-gap) var(--workspace-gap);min-height:82px}
+.bento.balanced-grid,.editing .bento.balanced-grid{gap:var(--workspace-gap);margin:0 var(--workspace-right) var(--workspace-gap) var(--workspace-gap)!important}
+@media(max-width:1000px){.model-dialog:has(.parameters-open) .model-layout{grid-template-columns:minmax(230px,.8fr) minmax(310px,1.2fr);gap:16px}.provider-common{gap:10px}.workspace-tools{gap:3px}.workspace-bar{gap:10px}}
+@media(prefers-reduced-motion:reduce){.provider-switch i,.provider-switch i:after{transition:none}}
