@@ -100,6 +100,25 @@ def test_parameters_for_new_families():
 
 
 # --- batching self-check -------------------------------------------------------------------------
+class SteadyClock:
+    """Model calls take exactly as long as the test says, however busy the computer is."""
+    now = 0.0
+
+    def monotonic(self):
+        return self.now
+
+    def __getattr__(self, name):
+        return getattr(time, name)
+
+
+clock = SteadyClock()
+
+
+@pytest.fixture(autouse=True)
+def steady_clock(monkeypatch):
+    monkeypatch.setattr("studio.models.time", clock)
+
+
 class FakeBatcher(ModelManager):
     """ModelManager with model calls replaced: item text 'Line k' -> label k % 5. One item takes 20 ms and a
     whole batch 20 ms, except batches of `slow_from` or more items, which take far longer per item.
@@ -114,14 +133,14 @@ class FakeBatcher(ModelManager):
         return {"count": 3, "variants": [{"tokens": [1, 2, 3], "offset": 0}], "k": int(text.split()[-1]), "examples": [e["id"] for e in config.get("examples", [])]}
 
     def predict(self, prepared, config):
-        time.sleep(0.02)
+        clock.now += 0.02
         self.single_calls += 1
         p = [0.1] * 5
         p[prepared["k"] % 5] = 0.6
         return result_from_probabilities(p, config["mode"])
 
     def _predict_batch(self, prepared, config):
-        time.sleep(0.02 if len(prepared) < self.slow_from else 0.06 * len(prepared))
+        clock.now += 0.02 if len(prepared) < self.slow_from else 0.06 * len(prepared)
         self.batch_calls.append([p["k"] for p in prepared])
         out = []
         for p in prepared:
@@ -259,10 +278,27 @@ def test_worker_crash_is_reported_not_raised_as_pause(tmp_path, service):
     try:
         models.load(key)
         models.process.kill()                              # killed from outside: a crash, not a stop
+        models.process.wait()
+        with pytest.raises(WorkerStopped, match="unexpectedly") as caught:
+            models.score(_items(1), _config(key))
+        assert not caught.value.interrupted and models.loaded is None
+    finally:
+        models.close()
+
+
+def test_worker_crash_during_a_call_is_reported(tmp_path, service):
+    key = _endpoint(tmp_path, service)
+    models = _worker(tmp_path)
+    service.delay = 10
+    try:
+        models.load(key)
+        process = models.process
+        threading.Timer(1, process.kill).start()
         with pytest.raises(WorkerStopped, match="unexpectedly") as caught:
             models.score(_items(1), _config(key))
         assert not caught.value.interrupted
     finally:
+        service.delay = 0
         models.close()
 
 

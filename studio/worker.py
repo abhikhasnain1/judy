@@ -21,6 +21,9 @@ from pathlib import Path
 from .catalog import installed, public, registry
 
 
+MODEL_CALLS = ("count", "score", "score_many")      # these need the model that was loaded in the worker
+
+
 class WorkerStopped(Exception):
     """The worker ended mid-call: `interrupted` when Judy stopped it on purpose, otherwise it crashed."""
 
@@ -218,6 +221,8 @@ class WorkerModels:
 
     def _call(self, op, **args):
         with self.lock:
+            if self.process and self.process.poll() is not None and self.loaded and op in MODEL_CALLS:
+                self._ended(self.process.returncode)    # it died between calls, taking the loaded model with it
             if not self.process or self.process.poll() is not None:
                 self._forget()      # a new worker starts with nothing loaded
                 self._start()
@@ -240,16 +245,18 @@ class WorkerModels:
             except (BrokenPipeError, OSError):
                 reply = None
             if reply is None:
-                code = process.wait()
-                interrupted = self.interrupted
-                self._forget()
-                if interrupted:
-                    raise WorkerStopped("Stopped.", interrupted=True)
-                raise WorkerStopped(f"The model process stopped unexpectedly (exit code {code}). "
-                                    "Completed items are saved; see data/logs/worker.log.")
+                self._ended(process.wait())
             if not reply["ok"]:
                 raise ValueError(reply["error"])
             return reply["value"]
+
+    def _ended(self, code):
+        interrupted = self.interrupted
+        self._forget()
+        if interrupted:
+            raise WorkerStopped("Stopped.", interrupted=True)
+        raise WorkerStopped(f"The model process stopped unexpectedly (exit code {code}). "
+                            "Completed items are saved; see data/logs/worker.log.")
 
     def _remember(self, described):
         self.loaded, self.device, self.limit = described["loaded"], described["device"], described["limit"]

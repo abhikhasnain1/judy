@@ -7,11 +7,13 @@ from __future__ import annotations
 import csv
 import io
 import json
+import threading
 import time
 import uuid
 from pathlib import Path
 
 from .media import media_chunks
+from .safe_files import replace_file
 from .search import keep_as_file
 
 NAMES_MAX = 20
@@ -43,7 +45,7 @@ class ObjectFinder:
     LOADING, PROGRESS = "Loading the detector", "Looking at picture"
 
     def __init__(self, studio):
-        self.studio, self.root = studio, Path(studio.root) / self.FOLDER
+        self.studio, self.root, self.saving = studio, Path(studio.root) / self.FOLDER, threading.Lock()
         self.root.mkdir(parents=True, exist_ok=True)
         for path in self.root.glob("*.json"):
             try:
@@ -54,9 +56,10 @@ class ObjectFinder:
                 self._save({**meta, "status": "stopped", "message": "Judy closed before this finished. Resume to continue."})
 
     def _save(self, meta):
-        tmp = self.root / (meta["id"] + ".tmp")
-        tmp.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.root / (meta["id"] + ".json"))
+        with self.saving:   # the search and the window can both save the same record
+            tmp = self.root / (meta["id"] + ".tmp")
+            tmp.write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+            replace_file(tmp, self.root / (meta["id"] + ".json"))
 
     def _meta(self, id):
         if not isinstance(id, str) or not id.isalnum():

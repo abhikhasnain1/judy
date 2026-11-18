@@ -1,11 +1,13 @@
 """The batch queue: planning combinations, skipping finished work, surviving failures, pausing and resuming."""
 import copy
 import json
+import os
 import threading
 import time
 
 import pytest
 
+from studio import safe_files
 from studio.batch import MAX_RUNS, clean_settings
 from studio.core import DEFAULT_CONFIG, Studio
 from studio.documents import assemble
@@ -219,6 +221,52 @@ def test_a_batch_interrupted_by_closing_judy_can_resume(studio, tmp_path):
         assert await_batch(again, batch, ("complete",))["counts"]["done"] == 1
     finally:
         again.close()
+
+
+def test_saving_from_several_threads_at_once_is_safe(studio, tmp_path):
+    problems = []
+    def save():
+        try:
+            for _ in range(60):
+                studio.batches._write()
+        except OSError as exc:
+            problems.append(exc)
+    def read():
+        for _ in range(200):
+            try:
+                (tmp_path / "batches.json").read_bytes()
+            except OSError:
+                pass
+    threads = [threading.Thread(target=save) for _ in range(4)] + [threading.Thread(target=read)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(30)
+    assert not problems and json.loads((tmp_path / "batches.json").read_text(encoding="utf-8"))["version"] == 1
+
+
+def test_a_file_held_open_briefly_is_still_saved(tmp_path, monkeypatch):
+    source, target, calls = tmp_path / "a.tmp", tmp_path / "a.json", []
+    source.write_text("new")
+    real = os.replace
+    def busy(a, b):
+        calls.append(a)
+        if len(calls) < 3:
+            raise PermissionError("in use")
+        real(a, b)
+    monkeypatch.setattr(os, "replace", busy)
+    monkeypatch.setattr(safe_files, "WAIT", 0)
+    safe_files.replace_file(source, target)
+    assert len(calls) == 3 and target.read_text() == "new"
+
+
+def test_a_file_that_stays_locked_reports_the_problem(tmp_path, monkeypatch):
+    def busy(a, b):
+        raise PermissionError("in use")
+    monkeypatch.setattr(os, "replace", busy)
+    monkeypatch.setattr(safe_files, "WAIT", 0)
+    with pytest.raises(PermissionError):
+        safe_files.replace_file(tmp_path / "a.tmp", tmp_path / "a.json")
 
 
 def test_time_estimates_come_from_earlier_runs(studio):

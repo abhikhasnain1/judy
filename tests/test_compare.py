@@ -80,7 +80,8 @@ def test_engines_score_the_same_items_and_failures_stay_local(studio):
         level = int(row["chunk"]["text"].split()[-1]) % 5
         assert a["label_index"] == level and b["label_index"] == (level + 1) % 5 and a["fidelity"] == "exact"
     assert k["examples_used"] == 1 and g["examples_used"] == 1                      # both families take examples
-    assert k["seconds_per_item"] > 0 and k["estimate_seconds"] == pytest.approx(k["seconds_per_item"] * 20, rel=.05)
+    # Both figures are rounded for display: to 0.001 s per item, and to 0.1 s for the estimate.
+    assert k["seconds_per_item"] > 0 and abs(k["estimate_seconds"] - k["seconds_per_item"] * 20) <= .05 + .0005 * 20 + 1e-9
     assert studio.models.examples_seen["knowline"] == {_label_id(studio)}           # the label guided other items
     assert studio.call("history") == []                                            # nothing saved as a run
 

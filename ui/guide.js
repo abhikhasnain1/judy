@@ -144,6 +144,7 @@ function staticCommands() {
     go('claims', 'Check claims against your files', 'Go to', 'fact verify evidence supported contradicted', () => openClaims()),
     go('map', 'Open the similarity map', 'Go to', 'cluster themes groups scatter outliers embedding', () => openMap()),
     go('smart', 'Start smart labelling', 'Go to', 'active learning queue uncertain label review', () => openSmart()),
+    go('scorecard', 'Open the model scorecard', 'Go to', 'accuracy agreement precision recall confidence calibration trust evaluate spot check', () => openScorecard()),
     go('ask', 'Ask several questions', 'Go to', 'multiple rubrics per item one pass answers', () => openAsk()),
     go('batch', 'Open batch runs', 'Go to', 'queue unattended overnight many files rubrics models', () => openBatch()),
     go('items', 'Open Items table', 'Go to', 'results table labels browse', () => openResults(), hasJob),

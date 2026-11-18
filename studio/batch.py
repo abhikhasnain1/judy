@@ -17,6 +17,7 @@ from .catalog import installed, public, registry
 from .models import EXAMPLE_ADAPTERS, TAG_ADAPTERS
 from .provider import validate_parameters
 from .rubrics import fingerprint
+from .safe_files import replace_file
 
 MAX_RUNS = 200
 KEEP_BATCHES = 50
@@ -56,9 +57,10 @@ class BatchQueue:
             self._write()
 
     def _write(self):
-        tmp = self.path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"version": 1, "items": self.batches[-KEEP_BATCHES:]}, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(self.path)
+        with self.lock:     # the batch thread and the window both save, and they share one temporary file
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"version": 1, "items": self.batches[-KEEP_BATCHES:]}, ensure_ascii=False), encoding="utf-8")
+            replace_file(tmp, self.path)
 
     def running(self):
         return self.current is not None and self.current["status"] in ("running", "pausing")
@@ -305,8 +307,10 @@ class BatchQueue:
         return {**{k: v for k, v in batch.items() if k != "entries"}, "entries": entries, "counts": counts}
 
     def status(self):
-        batch = self.current if self.running() else next((b for b in reversed(self.batches) if b["status"] == "paused"), None)
-        return batch and self.view(batch)
+        with self.lock:
+            batch = self.current if self.running() else next((b for b in reversed(self.batches) if b["status"] == "paused"), None)
+            return batch and self.view(batch)
 
     def history(self):
-        return [self.view(b) for b in reversed(self.batches[-KEEP_BATCHES:])]
+        with self.lock:     # a batch that reads as finished has also been saved
+            return [self.view(b) for b in reversed(self.batches[-KEEP_BATCHES:])]

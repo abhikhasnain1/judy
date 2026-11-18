@@ -263,6 +263,27 @@ Judy sorts the items into up to 8 groups and names text groups after the words t
 Scroll to zoom, drag to move around, and choose a point to read it. **Keep** saves a group as a new file.
 
 Only closeness matters. Left, right, up and down have no meaning, and the distance between faraway groups is only a rough guide. Files over 4,000 items are thinned evenly.`},
+{id: 'scorecard', group: 'Your material', title: 'Model scorecard', body: `
+The {{scorecard|model scorecard}} shows how far each model can be trusted, measured against your own judgment. It uses your labels and saved runs, so nothing is judged again.
+
+## Rubrics
+Each model shows how often it **agrees with you**, with the range the true figure probably falls in. **Same answer every time** is the score from giving the most common answer to everything, so a useful model should clearly beat it.
+
+Judy names a leader only when the models scored the same items and the gap is unlikely to be luck. Labels that guided a run as examples are left out of that run's score.
+
+**Can its confidence be believed?** compares what a model says with how often it is right. This needs at least 30 labels.
+
+## Found items
+Select an object or text search and mark a sample of its findings **Right** or **Wrong**. The sample covers every confidence level. Judy then estimates how many findings are right at each cutoff and can suggest one.
+
+| Key | Action |
+| --- | --- |
+| Y | Right |
+| N | Wrong |
+| S | Can't tell |
+| Z | Undo |
+
+Spot checks show how many findings are right. They can't show what the model missed.`},
 {id: 'smart-labelling', group: 'Your material', title: 'Smart labelling', body: `
 {{smart|Start smart labelling}} on a finished run. Judy shows the items where your judgment teaches the most: the model was unsure, models disagree, or the answer is rare.
 

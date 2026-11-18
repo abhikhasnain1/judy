@@ -21,6 +21,8 @@ PREFLIGHT_STEP = 256   # items per input-limit check call (pause is honoured bet
 STOP_GRACE = 3.0       # seconds a pause/stop may wait for the current batch before the worker is ended
 from .claims import ClaimChecks
 from .mentions import MentionFinder
+from .safe_files import replace_file
+from .scorecard import Scorecard
 from .catalog import registry, register, installed, list_api_models, public, ADAPTERS, EMBEDDERS
 from . import database, tags as tagging
 from .audio import import_audio
@@ -52,7 +54,7 @@ DEFAULT_CONFIG = {"model": "knowline", "unit": "paragraphs", "size": 1, "context
 def atomic_json(path, obj):
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
-    tmp.replace(path)
+    replace_file(tmp, path)
 
 
 # Run storage: runs/<id>.json holds the job without results; runs/<id>.results.jsonl holds one
@@ -68,7 +70,7 @@ def results_path(runs, id):
 def write_results(path, results):
     tmp = path.with_suffix(".tmp")
     tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in results), encoding="utf-8")
-    tmp.replace(path)
+    replace_file(tmp, path)
 
 
 def read_results(path):
@@ -221,6 +223,7 @@ class Studio:
         self.smart = SmartLabels(self)
         self.objects = ObjectFinder(self)
         self.mentions = MentionFinder(self)
+        self.scorecard = Scorecard(self)
         self.batches = BatchQueue(self)
 
     def _adopt_rubrics(self):
@@ -981,6 +984,14 @@ class Studio:
             return self.objects.settings(p)
         if method == 'objects_keep':
             return self.objects.keep(p)
+        if method == 'score_list':
+            return self.scorecard.listing()
+        if method == 'score_report':
+            return self.scorecard.report(p)
+        if method == 'score_check':
+            return self.scorecard.checks.state(p)
+        if method == 'score_mark':
+            return self.scorecard.checks.mark(p)
         if method == 'mentions_start':
             return self.mentions.start(p)
         if method == 'mentions_resume':
