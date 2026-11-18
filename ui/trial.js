@@ -30,10 +30,7 @@ function formatDuration(seconds) {
 const percent = value => `${Math.round(value * 100)}%`;
 
 function trialColor(cfg, i) {
-  const cs = VIZ.swatches(state.global.palette, state.global.theme), option = cfg.options[i];
-  return cfg.mode === 'categories' && Number.isFinite(option.colorSlot)
-    ? cs[Math.round(option.colorSlot * (cs.length - 1))]
-    : VIZ.labelColor(i, cs, cfg.options.length);
+  return VIZ.optionColors(cfg, state.global.palette, state.global.theme)[i];
 }
 
 async function startTrial(sample = 0) {

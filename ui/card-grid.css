@@ -1,0 +1,28 @@
+/* Whole-cell card grid: equal gutters everywhere, cards snap to columns and full rows. */
+.bento.balanced-grid{display:grid;grid-template-columns:repeat(var(--grid-columns,4),minmax(0,1fr));grid-auto-rows:var(--grid-row,350px);gap:16px;align-content:start}
+.balanced-grid>.viz-card{flex:none;width:auto;height:auto;min-height:0}
+.balanced-grid .card-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card-resize{position:absolute;z-index:4;padding:0;border:0;background:transparent;touch-action:none}
+.card-resize[data-axis=e]{top:54px;right:0;bottom:30px;width:9px;cursor:ew-resize}
+.card-resize[data-axis=s]{left:14px;right:30px;bottom:0;height:9px;cursor:ns-resize}
+.card-resize[data-axis=e]::after,.card-resize[data-axis=s]::after{content:"";position:absolute;border-radius:3px;background:var(--card-muted);opacity:0;transition:opacity .14s}
+.card-resize[data-axis=e]::after{top:50%;right:3px;width:3px;height:34px;margin-top:-17px}
+.card-resize[data-axis=s]::after{left:50%;bottom:3px;height:3px;width:34px;margin-left:-17px}
+.viz-card:hover .card-resize::after,.card-resize:focus-visible::after{opacity:.55}
+.card-resize:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:5px}
+.card-resize-ghost{position:absolute;z-index:30;display:grid;place-items:center;border:1.5px solid var(--accent);border-radius:17px;background:color-mix(in srgb,var(--accent) 12%,transparent);pointer-events:none;transition:left .09s,top .09s,width .09s,height .09s}
+.card-resize-ghost span{padding:6px 11px;border-radius:8px;background:var(--panel);color:var(--text);font-size:12px;font-weight:650;box-shadow:0 6px 24px #0004}
+.resizing-cards{cursor:grabbing}
+.card-tools [data-action=full][aria-pressed=true]{color:var(--accent)!important}
+.card-tools [data-action=full]:disabled{display:none}
+#gridControls{display:grid;gap:10px;padding:2px 0 12px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.grid-control{display:grid;gap:5px}.grid-control>span{font-size:11px;color:var(--muted)}
+.grid-segment{display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--field)}
+.grid-segment button{flex:1;min-height:26px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--muted);font:600 11px Manrope,sans-serif;cursor:pointer}
+.grid-segment button:hover:not(:disabled){color:var(--text)}
+.grid-segment button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.grid-segment button:disabled{opacity:.35;cursor:not-allowed}
+#quickPaletteChoices .palette-group{grid-column:1/-1;margin:8px 0 1px;font-size:10px;font-weight:650;color:var(--muted)}
+#quickPaletteChoices .palette-group:first-child{margin-top:0}
+.compact-colors{overflow-y:auto}
+@media(prefers-reduced-motion:reduce){.card-resize-ghost{transition:none}}
