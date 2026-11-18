@@ -137,6 +137,14 @@ def statistics(columns, rows):
             "agree": sum(1 for r in judged if r["agree"]), "disagree": sum(1 for r in judged if not r["agree"])}
 
 
+def series(columns, rows, base):
+    """Every run's result for each item of the base run, in the base run's order."""
+    own = [r for r in rows if base in r["cells"]]
+    keep = ("index", "certainty", "score", "probabilities")
+    return {"columns": columns, "items": [r["number"] - 1 for r in own],
+            "series": {c["id"]: [{k: r["cells"][c["id"]][k] for k in keep} if c["id"] in r["cells"] else None for r in own] for c in columns}}
+
+
 def crosstab(columns, rows, a, b):
     left, right = next(c for c in columns if c["id"] == a), next(c for c in columns if c["id"] == b)
     table = [[0] * len(right["labels"]) for _ in left["labels"]]

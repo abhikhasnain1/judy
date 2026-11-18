@@ -1,6 +1,7 @@
 const job={config:packageData.configuration,chunks:packageData.chunks,results:packageData.results},theme=packageData.theme;
 document.body.style.background=VIZ.theme({theme:'global',palette:'global'},theme).bg;
 for(const card of packageData.cards){
+ if(['source','gallery','reader','across'].includes(card.type))continue;
  const article=document.createElement('article'),heading=document.createElement('h2'),plot=document.createElement('div'),t=VIZ.theme(card,theme);heading.textContent=card.title;article.style.background=t.bg;article.style.color=t.text;plot.className='plot';article.append(heading);document.querySelector('#cards').append(article);
  let source,slider;if(card.type==='context'){source=document.createElement('div');source.className='source';slider=document.createElement('input');slider.type='range';slider.min=0;slider.max=Math.max(0,VIZ.rowsFor(card,job).length-1);slider.value=card.contextIndex||0;slider.setAttribute('aria-label','Browse source');article.append(source,slider);plot.style.height='130px';}
  article.append(plot);const chart=echarts.init(plot),proxy={...card,type:card.type==='context'?card.contextViz||'area':card.type};

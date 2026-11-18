@@ -872,6 +872,9 @@ class Studio:
             chosen = database.select(rows, p.get("show", "all"), p.get("search", ""), p.get("sort", "order"))
             offset, limit = max(0, int(p.get("offset") or 0)), min(500, max(1, int(p.get("limit") or 100)))
             return {"columns": columns, "total": len(chosen), "offset": offset, "rows": [database.page_row(r) for r in chosen[offset:offset + limit]], "statistics": database.statistics(columns, rows)}
+        if method == 'db_series':
+            _, columns, rows = self._database([p["base"], *[r for r in p.get("runs", []) if r != p["base"]]])
+            return database.series(columns, rows, p["base"])
         if method == 'db_crosstab':
             _, columns, rows = self._database(p.get("runs"))
             return database.crosstab(columns, rows, p["a"], p["b"])

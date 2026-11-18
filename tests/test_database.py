@@ -135,6 +135,16 @@ def test_pair_statistics_on_real_runs(studio):
     assert pair["score_difference"] > 0 and -1 <= pair["correlation"] <= 1
 
 
+def test_series_follow_the_base_run_item_by_item(studio):
+    first, second = document(studio), document(studio, "b.txt", list(reversed(LINES[1:])))
+    a, b = run(studio, first, "knowline"), run(studio, second, "gliclass")
+    out = studio.call("db_series", {"base": a["id"], "runs": [b["id"], a["id"]]})
+    assert [c["id"] for c in out["columns"]] == [a["id"], b["id"]] and out["items"] == [0, 1, 2, 3, 4]
+    assert [c["index"] for c in out["series"][a["id"]]] == [r["label_index"] for r in a["results"]]
+    assert out["series"][b["id"]][0] is None and out["series"][b["id"]].count(None) == 1
+    match = next(r for r in b["results"] if b["chunks"][r["index"]]["text"] == LINES[1])
+    assert out["series"][b["id"]][1]["probabilities"] == pytest.approx(match["probabilities"])
+
 def test_crosstab_counts_every_shared_item(studio):
     doc = document(studio)
     a, b = run(studio, doc, "knowline"), run(studio, doc, "gliclass")
