@@ -10,7 +10,7 @@ let compareTimer = null;
 const compareActive = () => COMPARE_ACTIVE.includes(state.compare?.status);
 
 function compareCandidates() {
-  const kind = state.input === 'text' || state.input === 'data' ? 'text' : state.input === 'video' ? 'video' : 'images';
+  const kind = state.input === 'text' || state.input === 'data' ? 'text' : state.input === 'video' ? 'video' : state.input === 'audio' ? 'audio' : 'images';
   return (state.status?.models || []).filter(m => m.installed && m.modalities.includes(kind));
 }
 
@@ -143,7 +143,7 @@ function renderDisagreement(c, d) {
   }).join('');
   const buttons = cfg.options.map((o, i) => `<button class="compare-label${row.human && sameLabelName(o.label, row.human) ? ' yours' : ''}" data-row="${d.k}" data-label="${i}">${esc(o.label)}</button>`).join('');
   const title = row.check ? `Labelled earlier${row.document_name ? ' · ' + row.document_name : ''}` : `Item ${row.index + 1}`;
-  const source = chunk.image ? `<img src="${esc(state.status.media_base + chunk.image)}" alt="${esc(title)}">` : `<p>${esc(chunk.text)}${chunk.clipped ? '…' : ''}</p>`;
+  const source = chunk.audio ? clipMarkup(chunk) : chunk.image ? `<img src="${esc(state.status.media_base + chunk.image)}" alt="${esc(title)}">` : `<p>${esc(chunk.text)}${chunk.clipped ? '…' : ''}</p>`;
   return `<article class="compare-item"><div class="trial-meta">${esc(title)}</div>${source}<div class="compare-answers">${answers}</div>
     <div class="compare-labels"><span class="hint">Your label:</span>${buttons}</div></article>`;
 }

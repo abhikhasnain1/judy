@@ -5,7 +5,7 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_sub
 root = Path(SPECPATH)
 datas = [(str(root / 'ui'), 'ui'), (str(root / 'vendor'), 'vendor'), (str(root / 'sample.txt'), '.')]
 binaries = []
-hiddenimports = ['download_models', 'accelerate', 'pysbd', 'charset_normalizer', 'transformers.models.qwen3_5',
+hiddenimports = ['download_models', 'PySide6.QtMultimedia', 'scipy.signal', 'accelerate', 'pysbd', 'charset_normalizer', 'transformers.models.qwen3_5',
                  'transformers.models.deberta_v2', 'transformers.models.rt_detr', 'transformers.models.rt_detr_v2',
                  'transformers.models.auto.modeling_auto', 'transformers.models.auto.tokenization_auto']
 for package in ['gliclass', 'docling', 'docling_core', 'docling_ibm_models', 'rapidocr', 'onnxruntime']:

@@ -20,6 +20,7 @@ SURFACES = {
     'gliclass': ['load', 'tokenizer', 'pipeline', 'call', 'forward'],
     'gliclass_vl': ['load', 'tokenizer', 'pipeline', 'call', 'forward'],
     'clip': ['load', 'processor', 'process', 'forward'],
+    'clap': ['load', 'processor', 'process', 'forward'],
     'nli': ['load', 'tokenizer', 'pipeline', 'call', 'forward'],
     'llm': ['load', 'tokenizer', 'layout', 'tokenize', 'call', 'forward'],
     'systemone': ['call'],

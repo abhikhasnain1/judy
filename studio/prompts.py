@@ -12,6 +12,7 @@ import copy
 import json
 import re
 import tempfile
+import wave
 from pathlib import Path
 
 from .chat import messages_for
@@ -23,6 +24,7 @@ MARKS = re.compile(f"{OPEN}([^{SPLIT}]*){SPLIT}(.*?){CLOSE}", re.S)
 IMAGE_BYTES = b"judy-preview-image"
 IMAGE_DATA = base64.b64encode(IMAGE_BYTES).decode()
 IMAGE_TEXT = "[the image is attached here]"
+AUDIO_TEXT = "[the audio clip is attached here]"
 EMPTY_QUESTION = "Your question will appear here."
 DECODERS = ("knowline", "llm")
 NETWORK = ("systemone", "openai")
@@ -96,7 +98,7 @@ def _message_text(message):
     content = message["content"]
     if isinstance(content, str):
         return content
-    return "\n".join(part.get("text") or tag("image", IMAGE_TEXT) for part in content)
+    return "\n".join(part.get("text") or tag("audio", AUDIO_TEXT) if part["type"] == "input_audio" or part.get("text") else tag("image", IMAGE_TEXT) for part in content)
 
 
 def blocks_for(info, config, item):
@@ -111,10 +113,10 @@ def blocks_for(info, config, item):
         return [("Request body", body.replace(IMAGE_DATA, tag("image", IMAGE_TEXT)))]
     image = item.get("image")
     instruction, state, labels, examples = rubric_inputs(config, item.get("text", ""), item.get("context", ""), adapter, image)
-    target = tag("image", IMAGE_TEXT) if image else state
+    target = tag("audio", AUDIO_TEXT) if item.get("audio") else tag("image", IMAGE_TEXT) if image else state
     if adapter in DECODERS:
         return [("Question", _json(decoder_question(config, instruction, labels))), ("Item", target)]
-    if adapter == "clip":
+    if adapter in ("clip", "clap"):
         return [("One text prompt per label", "\n".join(visual_prompts(config, labels))), ("Compared with", target)]
     if adapter == "nli":
         hypothesis = nli_hypothesis(config, parameters)
@@ -132,6 +134,7 @@ NOTES = {
     "openai": "Judy asks for a single letter. If the service supports it, Judy also starts the reply with \"Answer:\".",
     "systemone": "Your API key travels in a request header and is never part of this body.",
     "clip": "This engine compares the image with each line. It cannot use labelled examples.",
+    "clap": "This engine compares the sound with each line. It cannot use labelled examples.",
     "nli": "This engine tests each line against the item. It cannot use labelled examples.",
     "gliclass": "These fields go to GLiClass's own classification format.",
     "gliclass_vl": "These fields go to GLiClass's own classification format.",
@@ -147,7 +150,7 @@ def preview(info, config, item, examples):
     source = draft(config)
     source["examples"] = copy.deepcopy(examples)
     plain = plain_config(source)
-    item = {"text": str(item.get("text") or ""), "context": str(item.get("context") or ""), "image": bool(item.get("image"))}
+    item = {"text": str(item.get("text") or ""), "context": str(item.get("context") or ""), "image": bool(item.get("image")), "audio": bool(item.get("audio"))}
     marked_item = {"text": tag("item", item["text"]), "context": tag("context", item["context"]) if item["context"] else ""}
     with tempfile.TemporaryDirectory(prefix="judy-preview-") as folder:
         image = None
@@ -155,15 +158,21 @@ def preview(info, config, item, examples):
             image = Path(folder) / "item.jpg"
             image.write_bytes(IMAGE_BYTES)
         path = str(image) if image else None
-        expected = blocks_for(info, plain, {**item, "image": path})
-        shown = blocks_for(info, marked_config(source, plain), {**item, **marked_item, "image": path})
+        clip = None
+        if item["audio"]:
+            sound = Path(folder) / "item.wav"
+            with wave.open(str(sound), "wb") as out:
+                out.setnchannels(1), out.setsampwidth(2), out.setframerate(24000), out.writeframes(b"\0\0" * 240)
+            clip = {"path": str(sound), "start": 0, "end": .01}
+        expected = blocks_for(info, plain, {**item, "image": path, "audio": clip})
+        shown = blocks_for(info, marked_config(source, plain), {**item, **marked_item, "image": path, "audio": clip})
     faithful = [unmark(text) for _, text in shown] == [unmark(text) for _, text in expected]
     blocks = [{"title": title, "segments": segments(text if faithful else other)}
               for (title, text), (_, other) in zip(shown, expected)]
     adapter = info["adapter"]
     return {"format": {"systemone": "request", "openai": "messages"}.get(adapter, "template" if adapter in DECODERS else "fields"),
             "exact": adapter not in DECODERS, "faithful": faithful, "blocks": blocks, "note": NOTES.get(adapter, ""),
-            "examples_supported": uses_examples(adapter, item["image"])}
+            "examples_supported": uses_examples(adapter, item["image"] or item["audio"])}
 
 
 def template_request(config, item, examples):

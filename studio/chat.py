@@ -53,7 +53,12 @@ def rubric_text(config):
 
 def messages_for(item, config, prefill):
     question = rubric_text(config)
-    if item.get("image"):
+    if item.get("audio"):
+        from .audio import clip_wav_bytes
+        clip = item["audio"]
+        data = base64.b64encode(clip_wav_bytes(clip["path"], clip["start"], clip["end"])).decode()
+        content = [{"type": "input_audio", "input_audio": {"data": data, "format": "wav"}}, {"type": "text", "text": "TARGET: the attached audio.\n\n" + question}]
+    elif item.get("image"):
         path = Path(item["image"])
         url = "data:" + (mimetypes.guess_type(path.name)[0] or "image/jpeg") + ";base64," + base64.b64encode(path.read_bytes()).decode()
         content = [{"type": "image_url", "image_url": {"url": url}}, {"type": "text", "text": "TARGET: the attached image.\n\n" + question}]

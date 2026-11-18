@@ -15,6 +15,7 @@ MODELS = CATALOG
 # Adapters that can take user-labelled examples: KnowLine reads them in its instructions,
 # GLiClass through its native few-shot `examples`. NLI and CLIP/SigLIP use labels only for agreement.
 EXAMPLE_ADAPTERS = ('knowline', 'llm', 'gliclass', 'gliclass_vl', 'systemone', 'openai')
+TEXT_FREE_ADAPTERS = ('clip', 'clap')   # these match media against label text and load no separate tokenizer
 
 
 def usable_examples(config):
@@ -135,6 +136,8 @@ class ItemScoring:
 
     def _prepare_item(self, item, config):
         cfg = item_config(config, item)
+        if item.get('audio'):
+            return self.prepare('', cfg, '', audio=item['audio']), cfg
         if item.get('image'):
             return self.prepare(item.get('text', ''), cfg, '', image=Path(item['image'])), cfg
         return self.prepare(item.get('text', ''), cfg, item.get('context', '')), cfg
@@ -230,7 +233,7 @@ class ModelManager(ItemScoring):
             load['dtype'] = dtype
         token = {'local_files_only': True, 'trust_remote_code': False, **parameters.get('tokenizer', {})}
         process = {'local_files_only': True, 'trust_remote_code': False, **parameters.get('processor', {})}
-        if adapter != 'clip':
+        if adapter not in TEXT_FREE_ADAPTERS:
             self.tokenizer = AutoTokenizer.from_pretrained(path, **token)
         if adapter in ("knowline", "llm"):
             from transformers import AutoModelForImageTextToText
@@ -261,7 +264,7 @@ class ModelManager(ItemScoring):
             from gliclass import GLiClassModel, ZeroShotClassificationPipeline
             self.model = GLiClassModel.from_pretrained(path, **load).eval()
             self.pipeline = ZeroShotClassificationPipeline(self.model, str(path) if adapter == 'gliclass_vl' else self.tokenizer, **{'classification_type': 'single-label', 'device': device, 'max_length': info['limit'], 'progress_bar': False, **parameters.get('pipeline', {})})
-        elif adapter == 'clip':
+        elif adapter in TEXT_FREE_ADAPTERS:
             from transformers import AutoModel
             self.processor = AutoProcessor.from_pretrained(path, **process)
             self.model = AutoModel.from_pretrained(path, **load).eval()
@@ -284,7 +287,7 @@ class ModelManager(ItemScoring):
                              'reason': 'one item at a time by default for language models (exactly reproducible scores)'
                              if self._decoder() else 'batch size 1'}
 
-    def prepare(self, text, config, context="", image=None):
+    def prepare(self, text, config, context="", image=None, audio=None):
         instruction, state, labels, examples = rubric_inputs(config, text, context, self.adapter, image)
         if image and 'images' not in self.info['modalities']:
             raise ValueError('This model accepts text only. Load a vision model.')
@@ -303,6 +306,18 @@ class ModelManager(ItemScoring):
                     tokens = self.tokenizer.encode(prompt, **{'add_special_tokens': False, **self.parameters.get('tokenize', {}), 'truncation': False})
                     variants.append({'offset': offset, 'tokens': tokens, 'count': len(tokens)})
             return {**variants[0], 'variants': variants, 'count': max(v['count'] for v in variants), 'read_twice': rendered['twice']}
+        if self.adapter == 'clap':
+            if not audio:
+                raise ValueError('This model accepts audio only.')
+            from .audio import clip_samples
+            prompts = visual_prompts(config, labels)
+            counts = [len(self.processor.tokenizer.encode(p)) for p in prompts]
+            if max(counts) > self.limit:
+                raise ValueError(f'Audio matching prompts exceed {self.limit} tokens. Shorten the rubric and descriptions.')
+            rate = self.processor.feature_extractor.sampling_rate
+            samples = clip_samples(audio['path'], audio['start'], audio['end'], rate)
+            inputs = self.processor(text=prompts, audio=[samples], sampling_rate=rate, **{'padding': True, 'return_tensors': 'pt', **self.parameters.get('process', {})})
+            return {'inputs': inputs, 'count': max(counts)}
         if self.adapter == 'clip':
             if not image:
                 raise ValueError('This model accepts images and video frames only.')
@@ -361,6 +376,9 @@ class ModelManager(ItemScoring):
             elif self.adapter == 'clip':
                 output = self.model(**prepared['inputs'].to(self.model.device), **forward)
                 values = output.logits_per_image[0].float().softmax(-1).cpu().tolist()
+            elif self.adapter == 'clap':
+                output = self.model(**prepared['inputs'].to(self.model.device), **forward)
+                values = output.logits_per_audio[0].float().softmax(-1).cpu().tolist()
             else:
                 captured = {}
                 def before(_module, args, kwargs):
@@ -403,7 +421,7 @@ class ModelManager(ItemScoring):
         return result
 
     def count(self, items, config):
-        if self.adapter == 'clip':
+        if self.adapter in TEXT_FREE_ADAPTERS:
             # CLIP/SigLIP token counts come from the label prompts alone, identical for every image:
             # check them once instead of decoding and preprocessing each image.
             labels = [o["label"] + ": " + o["description"] for o in config["options"]]

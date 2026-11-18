@@ -1,4 +1,4 @@
-"""Managed local images and sampled video frames. No audio is read."""
+"""Managed local images and sampled video frames. Audio lives in audio.py."""
 import math
 import re
 import uuid

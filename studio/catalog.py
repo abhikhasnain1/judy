@@ -8,13 +8,14 @@ ADAPTERS = {
     'gliclass': {'name': 'GLiClass Edge', 'modalities': ['text'], 'example': 'knowledgator/gliclass-v4-edge', 'limit': 2048},
     'gliclass_vl': {'name': 'GLiClass Vision', 'modalities': ['text', 'images', 'video'], 'example': 'knowledgator/gliclass-v4-2b', 'limit': 8192},
     'clip': {'name': 'CLIP / SigLIP', 'modalities': ['images', 'video'], 'example': 'google/siglip2-base-patch16-224', 'limit': 64},
+    'clap': {'name': 'CLAP (audio matching)', 'modalities': ['audio'], 'example': 'laion/clap-htsat-fused', 'limit': 512},
     'nli': {'name': 'NLI classifier', 'modalities': ['text'], 'example': 'MoritzLaurer/deberta-v3-base-zeroshot-v2.0', 'limit': 512},
     # Any decoder LLM with a chat template, scored the System One way: one pass, label-token probabilities.
     'llm': {'name': 'LLM (System One scoring)', 'modalities': ['text'], 'example': 'Qwen/Qwen3-4B-Instruct-2507', 'limit': 8192},
     # A remote /v1/systemone service; it returns per-option probabilities. Sends item text (and images) to that host.
     'systemone': {'name': 'System One API', 'modalities': ['text', 'images', 'video'], 'example': 'https://host.example/v1/systemone', 'limit': 1000000},
     # Any OpenAI-compatible chat service (hosted, Ollama, llama.cpp server, LM Studio, vLLM): token probabilities or sampling.
-    'openai': {'name': 'Chat API (OpenAI-compatible)', 'modalities': ['text', 'images', 'video'], 'example': 'http://127.0.0.1:11434/v1', 'limit': 1000000},
+    'openai': {'name': 'Chat API (OpenAI-compatible)', 'modalities': ['text', 'images', 'video', 'audio'], 'example': 'http://127.0.0.1:11434/v1', 'limit': 1000000},
 }
 NETWORK_ADAPTERS = ('systemone', 'openai')
 
@@ -35,6 +36,7 @@ CATALOG = {
     'gliclass': {'id': 'knowledgator/gliclass-v4-edge', 'name': 'GLiClass Edge', 'adapter': 'gliclass', 'description': 'Fast text classification', 'download': '900 MB', 'limit': 2048},
     'gliclass-vl': {'id': 'knowledgator/gliclass-v4-2b', 'name': 'GLiClass Vision 2B', 'adapter': 'gliclass_vl', 'description': 'Text + image classification', 'download': '~5 GB', 'limit': 8192},
     'siglip': {'id': 'google/siglip2-base-patch16-224', 'name': 'SigLIP 2', 'adapter': 'clip', 'description': 'Fast visual matching', 'download': '~800 MB', 'limit': 64},
+    'clap': {'id': 'laion/clap-htsat-fused', 'name': 'CLAP', 'adapter': 'clap', 'description': 'Sound and music matching', 'download': '~630 MB', 'limit': 512},
     'nli': {'id': 'MoritzLaurer/deberta-v3-base-zeroshot-v2.0', 'name': 'DeBERTa Zero-shot', 'adapter': 'nli', 'description': 'Compact text classification', 'download': '~400 MB', 'limit': 512},
 }
 
@@ -159,7 +161,7 @@ def register(root, payload):
         config = json.loads((folder / 'config.json').read_text())
         kind = str(config.get('model_type', '')).lower()
         allowed = {'knowline': ('qwen3_5',), 'gliclass': ('gliclass',), 'gliclass_vl': ('gliclass',),
-                   'clip': ('clip', 'siglip', 'siglip2'), 'nli': ('deberta', 'deberta-v2', 'roberta', 'bart', 'bert', 'modernbert')}
+                   'clip': ('clip', 'siglip', 'siglip2'), 'clap': ('clap',), 'nli': ('deberta', 'deberta-v2', 'roberta', 'bart', 'bert', 'modernbert')}
         if adapter == 'llm':
             architectures = [str(a) for a in config.get('architectures') or []]
             if not any(a.endswith(('ForCausalLM', 'ForConditionalGeneration')) for a in architectures):

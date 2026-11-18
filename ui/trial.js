@@ -117,7 +117,7 @@ function trialItem(row, cfg, k) {
   const chunk = row.chunk;
   const where = chunk.timestamp != null ? `${(+chunk.timestamp).toFixed(1)} s` : chunk.pages?.length ? `p. ${chunk.pages.join(', ')}` : '';
   const title = row.check ? `Labelled earlier${row.document_name ? ' · ' + row.document_name : ''}` : `Item ${row.index + 1}${where ? ' · ' + where : ''}`;
-  const source = chunk.image
+  const source = chunk.audio ? clipMarkup(chunk) : chunk.image
     ? `<img src="${esc(state.status.media_base + chunk.image)}" alt="${esc(title)}">`
     : `<p>${esc(chunk.text)}${chunk.clipped ? '…' : ''}</p>`;
   let result, verdict = '';

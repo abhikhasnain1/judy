@@ -113,7 +113,7 @@ function resultRow({r, c}, cfg) {
   const yours = results.labels.get(r.index);
   const verdict = yours ? (sameLabel(cfg, r.label_index, yours.label) ? ' agree' : ' disagree') : '';
   const where = c.timestamp != null ? `${(+c.timestamp).toFixed(1)} s` : c.pages?.length ? `p. ${c.pages.join(', ')}` : '';
-  const item = c.image
+  const item = c.audio ? clipMarkup(c) : c.image
     ? `<img src="${esc(state.status.media_base + c.image)}" alt="Item ${r.index + 1}" loading="lazy">`
     : `<p>${esc((c.text || '').slice(0, 400))}</p>`;
   const confirmed = yours && sameLabel(cfg, r.label_index, yours.label);

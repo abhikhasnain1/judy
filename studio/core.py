@@ -20,6 +20,8 @@ from .worker import WorkerModels, WorkerStopped
 PREFLIGHT_STEP = 256   # items per input-limit check call (pause is honoured between calls)
 STOP_GRACE = 3.0       # seconds a pause/stop may wait for the current batch before the worker is ended
 from .catalog import registry, register, installed, list_api_models, public, ADAPTERS
+from .audio import import_audio
+from .library import FileLibrary
 from .media import import_images, import_video, media_chunks
 from .prompts import preview as prompt_preview, template_block, template_request, uses_examples
 from .rubrics import RubricLibrary, rubric_key, validate_content
@@ -101,7 +103,8 @@ def trial_indices(total, count, sample=0):
 
 def trial_chunk(chunk):
     text = chunk.get("text", "")
-    return {"text": text[:TRIAL_TEXT], "clipped": len(text) > TRIAL_TEXT, "image": chunk.get("image"),
+    return {"text": text[:TRIAL_TEXT], "clipped": len(text) > TRIAL_TEXT, "image": chunk.get("image"), "audio": chunk.get("audio"),
+            "clip_start": chunk.get("clip_start"), "clip_end": chunk.get("clip_end"), "peaks": chunk.get("peaks"),
             "timestamp": chunk.get("timestamp"), "pages": chunk.get("pages"),
             "start": chunk.get("start"), "end": chunk.get("end")}
 
@@ -196,6 +199,7 @@ class Studio:
             except (ValueError, KeyError, TypeError):
                 continue
         self.preview_chunks = (None, [])
+        self.library = FileLibrary(self.root)
         self.rubrics = RubricLibrary(self.root)
         if self.rubrics.fresh:
             self._adopt_rubrics()
@@ -320,7 +324,12 @@ class Studio:
             self._update(id, status="error", message=str(exc))
 
     def _item(self, chunk, config, doc):
-        """What an engine scores for one chunk: its text and preceding context, or its image file."""
+        """What an engine scores for one chunk: its text and preceding context, or its image or audio file."""
+        if chunk.get('audio'):
+            sound = (self.root / 'media' / chunk['audio']).resolve()
+            if not sound.is_relative_to((self.root / 'media').resolve()):
+                raise ValueError('Invalid media path.')
+            return {"text": "", "context": "", "image": None, "audio": {"path": str(sound), "start": chunk["clip_start"], "end": chunk["clip_end"]}}
         if chunk.get('image'):
             image = (self.root / 'media' / chunk['image']).resolve()
             if not image.is_relative_to((self.root / 'media').resolve()):
@@ -419,7 +428,8 @@ class Studio:
                     text, start, end = "", None, None
                 else:
                     start, end = p.get("start"), p.get("end")
-                    if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(doc["text"]):
+                    size = len(doc["items"]) if doc.get("modality") == "audio" else len(doc["text"])
+                    if type(start) is not int or type(end) is not int or not 0 <= start < end <= size:
                         raise ValueError("Item not found in this source.")
                     text = doc["text"][start:end]
                 key = item_key(doc["id"], start, end, image)
@@ -497,7 +507,7 @@ class Studio:
             if chunks:
                 index = max(0, min(int(p.get("index") or 0), len(chunks) - 1))
                 target = self._item(chunks[index], settings, doc)
-                item = {"text": target["text"], "context": target["context"], "image": bool(target["image"])}
+                item = {"text": target["text"], "context": target["context"], "image": bool(target["image"]), "audio": bool(target.get("audio"))}
                 sample = {"index": index, "total": len(chunks), "name": doc["name"]}
         items = registry(self.root / 'models')
         model = config.get("model") if config.get("model") in items else next(iter(items))
@@ -506,14 +516,14 @@ class Studio:
         options = [{"label": str(o.get("label") or ""), "description": str(o.get("description") or "")} for o in options if isinstance(o, dict)]
         scoped = {"rubric_id": config.get("rubric_id"), "mode": config.get("mode"), "instructions": str(config.get("instructions") or ""), "options": options}
         labels = self.labels_for(scoped)
-        wanted = config.get("use_examples") is not False and uses_examples(info["adapter"], bool(item.get("image")))
+        wanted = config.get("use_examples") is not False and uses_examples(info["adapter"], bool(item.get("image") or item.get("audio")))
         chosen = select_examples(labels) if wanted else []
         out = prompt_preview(info, config, item, chosen)
         by_id = {i["id"]: i for i in labels}
         out.update(sample=sample, engine={**public(info), "key": model}, examples=[{**e, "document_name": by_id[e["id"]].get("document_name")} for e in chosen],
                    labels_total=len(labels), labels_without_text=sum(not i.get("text") for i in labels), use_examples=config.get("use_examples") is not False)
         idle = not (self.active() or self.trial_active() or self.compare_active())
-        if p.get("render") and info["adapter"] in ("knowline", "llm") and not item.get("image") and installed(info) and idle and hasattr(self.models, "render_prompt"):
+        if p.get("render") and info["adapter"] in ("knowline", "llm") and not item.get("image") and not item.get("audio") and installed(info) and idle and hasattr(self.models, "render_prompt"):
             try:
                 request = template_request(config, item, chosen)
                 rendered = self.models.render_prompt(model, request["plain"], request["marked"], config.get("provider") or None)
@@ -540,6 +550,11 @@ class Studio:
         for label in [i for i in labels if i["id"] not in matched][:LABELS_CHECKED]:
             chunk = {"index": None, "text": label["text"] or Path(label["image"] or "").name, "start": label["start"] or 0,
                      "end": label["end"], "image": label["image"]}
+            if not label["text"] and not label["image"]:     # an audio clip: find it again in its source
+                source = self._document(label["document_id"])
+                if source.get("modality") != "audio":
+                    continue
+                chunk = {**media_chunks(source)[label["start"]], "index": None}
             items.append({"chunk": chunk, "label": label, "check": True})
         return picks, labels, items
 
@@ -794,6 +809,24 @@ class Studio:
             return register(self.root / 'models', p)
         if method == 'import_images':
             return self.save_document(import_images(p['paths'], self.root / 'media'))
+        if method == 'import_audio':
+            return self.save_document(import_audio(p['paths'], self.root / 'media', self.app_root, p.get('interval', 10)))
+        if method == 'library':
+            with self.lock:
+                runs = {}
+                for job in self.jobs.values():
+                    runs[job["document_id"]] = runs.get(job["document_id"], 0) + 1
+            return self.library.listing(runs)
+        if method == 'library_rename':
+            return self.library.rename(p['id'], p.get('name'))
+        if method == 'library_remove':
+            return self.library.hide(p['id'])
+        if method == 'group_save':
+            return self.library.save_group(p)
+        if method == 'group_delete':
+            return self.library.delete_group(p['id'])
+        if method == 'use_files':
+            return self.library.resolve(p.get('ids'), p.get('name'), self._document, lambda doc: atomic_json(self.root / "documents" / (doc["id"] + ".json"), doc))
         if method == 'preview_records':
             return preview_records(p['path'], p.get('options'))
         if method == 'import_records':

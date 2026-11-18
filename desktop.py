@@ -37,6 +37,11 @@ if "--worker" in sys.argv:
     from studio.worker import serve
     serve(Path(sys.argv[sys.argv.index("--root") + 1]))
     sys.exit(0)
+if "--decode-audio" in sys.argv:
+    # Short-lived audio decoder (see studio/audio.py). It needs Qt's media libraries but no window.
+    from studio.audio import decode_process
+    at = sys.argv.index("--decode-audio")
+    sys.exit(decode_process(sys.argv[at + 1], sys.argv[at + 2]))
 if "--verify" in sys.argv:
     from studio.verify import verify
     output = Path(sys.argv[sys.argv.index("--verify") + 1])
@@ -90,8 +95,10 @@ class Bridge(QObject):
                         value = str(path)
                 self.response.emit(id, json.dumps({'ok': True, 'value': value}))
                 return
-            if method in ('pick_images', 'pick_video', 'pick_folder', 'export_folder', 'open_exports', 'open_url'):
-                if method == 'pick_images':
+            if method in ('pick_images', 'pick_audio', 'pick_video', 'pick_folder', 'export_folder', 'open_exports', 'open_url'):
+                if method == 'pick_audio':
+                    value, _ = QFileDialog.getOpenFileNames(self.window, 'Audio', '', 'Audio (*.wav *.mp3 *.m4a *.aac *.flac *.ogg *.oga *.opus *.wma *.aif *.aiff);;Video with sound (*.mp4 *.mov *.mkv *.webm *.m4v *.avi)')
+                elif method == 'pick_images':
                     value, _ = QFileDialog.getOpenFileNames(self.window, 'Images', '', 'Images (*.png *.jpg *.jpeg *.webp *.bmp *.tif *.tiff)')
                 elif method == 'pick_video':
                     value, _ = QFileDialog.getOpenFileName(self.window, 'Video', '', 'Video (*.mp4 *.mov *.mkv *.avi *.webm *.m4v)')

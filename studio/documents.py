@@ -119,6 +119,9 @@ def chunks_for(doc, unit="paragraphs", size=1):
         if end > start:
             result.append({"index": len(result), "start": start, "end": end, "text": text[start:end],
                            "pages": pages, "words": len(text[start:end].split()), "position": round(100 * start / max(1, len(text)), 3)})
+            if doc.get("parts"):
+                from .library import source_of
+                result[-1]["source"] = source_of(doc["parts"], start)
     if len(result) > 30000:
         raise ValueError("This creates more than 30,000 chunks. Increase the chunk size.")
     if doc.get('structured'):
