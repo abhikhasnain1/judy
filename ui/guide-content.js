@@ -21,6 +21,10 @@ cards: {
   timeline: {name: 'Source timeline', what: 'Every item in source order as one colored bar. For audio, height follows loudness.', read: ['Each bar is one item, colored by its winning label.', 'Taller means a higher {metric}, or louder sound for audio.', 'The dashed line marks the selected item.'], look: ['Blocks of one color', 'Isolated items that break a pattern']},
   ribbon: {name: 'Run ribbons', what: 'Several runs stacked, so you can see where they gave different labels to the same item.', read: ['Each row is a run and each column is an item.', 'The same color in a column means the same label when runs share labels.', 'A fainter cell means the run was less certain.'], look: ['Columns where colors differ', 'A run that behaves unlike the others']},
   overlay: {name: 'Run overlay', what: 'The {metric} from several runs drawn together on one chart.', read: ['Each line is a run.', 'Lines that stay close mean the runs agree.'], look: ['Stretches where lines separate', 'A run that is always higher or lower']},
+  tagtrack: {name: 'Tag timeline', what: 'Which tags apply to each item, in source order.', read: ['Each row is a tag and each column is an item.', 'A colored cell means the tag applies.', 'A stronger color means a higher probability.'], look: ['Stretches where one tag keeps appearing', 'Tags that start or stop at the same point']},
+  tagbars: {name: 'Tag frequency', what: 'How many items carry each tag.', read: ['Each bar is one tag.', 'A longer bar means more items carry it.', 'An item can count toward several tags.'], look: ['Tags that appear almost everywhere', 'Tags that almost never appear']},
+  cooccur: {name: 'Tag pairs', what: 'How often two tags appear on the same item.', read: ['Find one tag across the top and another down the side.', 'The number is how many items carry both.', 'The diagonal shows the total for each tag.'], look: ['Tags that usually appear together', 'Tags that never overlap']},
+  tagcount: {name: 'Tags per item', what: 'How many tags items usually carry.', read: ['Each bar is a number of tags.', 'A taller bar means more items carry that many.'], look: ['Many items with no tags', 'Items that carry too many tags, which can mean a cutoff is too low']},
   across: {name: 'Item across runs', what: 'How every compared run judged the selected item.', read: ['Each block is one run.', 'The colored bar shows that run’s probability for each label.'], look: ['Items where runs disagree', 'Runs that agree but with very different confidence']}
 },
 groups: ['Start here', 'Your material', 'Judging', 'Reading results', 'Charts and cards', 'Reference'],
@@ -91,6 +95,7 @@ The panel on the right shows the exact text the selected engine receives, updati
 ## Ranked levels or categories
 - Use **ranked levels** when the answers have an order, such as Calm to Critical. List them from lowest to highest. Judy calculates a score from 0 to 100.
 - Use **categories** when order does not matter, such as Dialogue or Action.
+- Use **tags** when several answers can apply to one item. See [[tags|Multi-tagging]].
 
 ## Tips
 - Ask about one thing at a time.
@@ -102,6 +107,26 @@ The panel on the right shows the exact text the selected engine receives, updati
 Changing the question, answer type or labels creates a new version. Editing the name, notes, tags or colors does not. Every run records the version it used.
 
 See also: [[examples|Labels and examples]], [[trials|Trying a rubric]]`},
+{id: 'tags', group: 'Your material', title: 'Multi-tagging', body: `
+Choose **Tags** as the answer type when one item can have several answers, such as Weather and Family on the same passage.
+
+## How tags are scored
+Each tag gets its own yes-or-no probability, so these probabilities do not add up to 100%. A tag applies when its probability reaches its **cutoff**, which starts at 50%.
+
+## Which models can tag
+KnowLine, language models, GLiClass, GLiClass Vision, DeBERTa, SigLIP, System One services and Chat API services can tag. CLAP cannot, because it only compares labels with each other.
+
+Language models and chat services ask one question per tag, so more tags take longer.
+
+## Adjusting cutoffs
+Open the **Items** table to move a cutoff. The results and charts update without scoring anything again.
+
+To let Judy choose, label at least 3 items and choose **Learn from my labels**. A tag needs both items that have it and items that do not. SigLIP's probabilities are often low, so it usually needs learned cutoffs.
+
+## Labelling
+Select every tag that belongs on an item, or use the check mark when the model's tags are right. Choosing no tags is also an answer.
+
+See also: [[examples|Labels and examples]], [[rubrics-writing|Writing a good rubric]]`},
 {id: 'examples', group: 'Your material', title: 'Labels and examples', body: `
 A label is your own answer for an item. You can add labels in a trial, a comparison or the Items table.
 
@@ -222,6 +247,7 @@ Panels can be moved, resized and hidden. Columns can be rearranged and resized. 
 | Percent agreement | The share of shared items with the same label. |
 | Cohen's kappa (κ) | Agreement beyond what chance would produce. 1 is perfect and 0 is chance level. |
 | Weighted kappa | Kappa for ranked levels, where near misses count for more than distant ones. |
+| Tag overlap | For tag runs, how much two runs' tag sets overlap on an item, averaged across items. |
 | Correlation (r) | Whether two score lines rise and fall together, from -1 to 1. |
 
 See also: [[exports|Exporting results]]`},

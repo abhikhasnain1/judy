@@ -15,7 +15,7 @@ import tempfile
 import wave
 from pathlib import Path
 
-from .chat import messages_for
+from .chat import messages_for, tag_configs
 from .endpoint import request_body
 from .models import EXAMPLE_ADAPTERS, decoder_question, gliclass_examples, nli_hypothesis, rubric_inputs, visual_prompts
 
@@ -57,7 +57,7 @@ def draft(config):
     """A rubric still being written: every field is present, even if it is blank."""
     c = copy.deepcopy(config)
     c["instructions"] = str(c.get("instructions") or "")
-    c["mode"] = c.get("mode") if c.get("mode") in ("ordinal", "categories") else "ordinal"
+    c["mode"] = c.get("mode") if c.get("mode") in ("ordinal", "categories", "tags") else "ordinal"
     options = [o for o in (c.get("options") or []) if isinstance(o, dict)]
     while len(options) < 2:
         options.append({"label": "", "description": ""})
@@ -85,6 +85,8 @@ def marked_config(config, plain):
     fields = {o["label"].casefold(): MARKS.match(marked["label"]).group(1) for o, marked in zip(plain["options"], c["options"])}
     for i, e in enumerate(c.get("examples") or []):
         e["text"] = tag(f"example:{i}", e["text"])
+        if e.get("tags") is not None:
+            e["tags"] = [tag(fields[t.casefold()], t) if t.casefold() in fields else t for t in e["tags"]]
         if e["label"].casefold() in fields:
             e["label"] = tag(fields[e["label"].casefold()], e["label"])
     return c
@@ -106,6 +108,8 @@ def blocks_for(info, config, item):
     adapter = info["adapter"]
     parameters = config.get("provider") or {}
     if adapter == "openai":
+        if config["mode"] == "tags":
+            return [(f"Question for tag {i + 1}", "\n".join(_message_text(m) for m in messages_for(item, q, False))) for i, q in enumerate(tag_configs(config))]
         return [(m["role"].capitalize() + " message", _message_text(m)) for m in messages_for(item, config, False)]
     if adapter == "systemone":
         call = parameters.get("call", {})
@@ -115,7 +119,7 @@ def blocks_for(info, config, item):
     instruction, state, labels, examples = rubric_inputs(config, item.get("text", ""), item.get("context", ""), adapter, image)
     target = tag("audio", AUDIO_TEXT) if item.get("audio") else tag("image", IMAGE_TEXT) if image else state
     if adapter in DECODERS:
-        return [("Question", _json(decoder_question(config, instruction, labels))), ("Item", target)]
+        return [("Questions, one per tag" if config["mode"] == "tags" else "Question", _json(decoder_question(config, instruction, labels))), ("Item", target)]
     if adapter in ("clip", "clap"):
         return [("One text prompt per label", "\n".join(visual_prompts(config, labels))), ("Compared with", target)]
     if adapter == "nli":
@@ -185,6 +189,6 @@ def template_request(config, item, examples):
             "marked": {"config": marked_config(source, plain), "text": tag("item", text), "context": tag("context", context) if context else ""}}
 
 
-def template_block(rendered):
+def template_block(rendered, tags=False):
     text = rendered["marked"] if unmark(rendered["marked"]) == rendered["plain"] else rendered["plain"]
-    return {"title": "Final prompt", "segments": segments(text)}
+    return {"title": "Final prompt for the first tag. Each tag is asked the same way." if tags else "Final prompt", "segments": segments(text)}

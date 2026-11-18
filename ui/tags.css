@@ -1,0 +1,24 @@
+/* Tag chips, tag answers and cutoff controls. */
+.tag-list{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+.tag-chip{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--tag) 20%,transparent);color:var(--text);font-size:11px;font-weight:650;line-height:1.45;overflow-wrap:anywhere}
+.tag-chip::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--tag)}
+.tag-none{font-size:11px;color:var(--muted)}
+.tag-top{align-items:flex-start;justify-content:space-between;gap:8px}
+.tag-yours{display:flex;align-items:flex-start;gap:6px}
+.tag-toggle{padding:2px 7px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--muted);font:600 10px Manrope,sans-serif;cursor:pointer}
+.tag-toggle:hover{border-color:var(--tag);color:var(--text)}
+.tag-toggle.on{border-color:var(--tag);background:color-mix(in srgb,var(--tag) 26%,transparent);color:var(--text)}
+#resultsCutoffs{margin:0 0 10px;padding:9px 12px;border:1px solid var(--line);border-radius:11px;background:var(--panel)}
+#resultsCutoffs[hidden]{display:none}
+#resultsCutoffs summary{display:flex;align-items:baseline;gap:9px;font-size:12px;font-weight:700;cursor:pointer}
+#resultsCutoffs summary small{font-size:11px;font-weight:500;color:var(--muted)}
+.cutoff-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px 18px;margin-top:9px;max-height:160px;overflow:auto;padding-right:4px}
+.cutoff{display:grid;grid-template-columns:minmax(58px,92px) minmax(70px,1fr) 34px 58px;align-items:center;gap:7px;font-size:11px}
+.cutoff span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cutoff input{width:100%;margin:0;accent-color:var(--tag)}
+.cutoff b{text-align:right;font-variant-numeric:tabular-nums}.cutoff small{font-size:10px;color:var(--muted);white-space:nowrap}
+.cutoff-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:9px;font-size:11px;color:var(--muted)}
+.cutoff-actions .secondary{width:auto;min-height:29px;padding:0 11px;font-size:11px}
+.sg-tile .tag-list{padding:0 8px 7px}
+.sc-bar.applied span,.sc-bar.applied b{color:var(--card-text);font-weight:700}
+.sr-text mark.untagged{background:transparent}

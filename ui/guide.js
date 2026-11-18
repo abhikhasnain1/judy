@@ -2,7 +2,7 @@
 /* Help that lives inside Judy: an explanation on every card, a searchable wiki, and a command palette. */
 Object.assign(ICONS, {info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 11v6M12 7h.01', book: 'M4 5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2V5ZM4 21a2 2 0 0 0 2 2h14v-4', search: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16ZM21 21l-4.3-4.3', command: 'M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6Z'});
 const GUIDE = window.JUDY_GUIDE;
-const metricWord = () => state.job?.config.mode === 'categories' ? 'certainty' : 'score';
+const metricWord = () => state.job?.config.mode === 'ordinal' ? 'score' : 'certainty';
 const fillMetric = text => text.replaceAll('{metric}', metricWord());
 const cardArticle = type => 'card-' + type;
 
@@ -16,7 +16,12 @@ function cardInsight(c) {
   const high = values.indexOf(Math.max(...values)), low = values.indexOf(Math.min(...values)), mean = values.reduce((a, b) => a + b, 0) / n, sorted = [...values].sort((a, b) => a - b), median = sorted[Math.floor(n / 2)];
   const moves = rows.slice(1).map((r, i) => [rows[i].label_index, r.label_index]).filter(([a, b]) => a !== b), unsure = rows.filter(r => r.certainty < .6).length;
   const compare = VIZ.compareStore.get(c.id);
+  const tagged = job.config.mode === 'tags', sets = tagged ? rows.map(r => VIZ.tagsOf(r, job)) : [];
   switch (c.type) {
+    case 'tagbars': { const totals = labels.map((_, i) => sets.filter(s => s.includes(i)).length), best = totals.indexOf(Math.max(...totals)); return `${labels[best]} is the most common tag, on ${totals[best].toLocaleString()} of ${n.toLocaleString()} items (${percent(totals[best] / n)}).`; }
+    case 'tagtrack': { const none = sets.filter(s => !s.length).length; return `${(n - none).toLocaleString()} of ${n.toLocaleString()} items carry at least one tag.`; }
+    case 'tagcount': { const total = sets.reduce((a, s) => a + s.length, 0); return `Items carry ${(total / n).toFixed(1)} tags on average.`; }
+    case 'cooccur': { let best = [0, -1, -1]; labels.forEach((_, a) => labels.forEach((__, b) => { if (b > a) { const together = sets.filter(s => s.includes(a) && s.includes(b)).length; if (together > best[0]) best = [together, a, b]; } })); return best[0] ? `${labels[best[1]]} and ${labels[best[2]]} appear together most often, on ${best[0].toLocaleString()} items.` : 'No two tags appear on the same item yet.'; }
     case 'area': return `The ${word} starts at ${one(values[0])} and ends at ${one(values[n - 1])}. It is highest at ${number(rows[high])} (${one(values[high])}) and lowest at ${number(rows[low])} (${one(values[low])}).`;
     case 'radial': return `The average ${word} is ${one(mean)} across ${n.toLocaleString()} items.`;
     case 'stream': { const avg = labels.map((_, j) => rows.reduce((a, r) => a + r.probabilities[j], 0) / n), best = avg.indexOf(Math.max(...avg)); return `${labels[best]} holds the most probability overall, averaging ${percent(avg[best])}.`; }
@@ -28,9 +33,9 @@ function cardInsight(c) {
     case 'delta': { const steps = rows.slice(1).map((r, i) => [values[i + 1] - values[i], r]); if (!steps.length) return 'This card needs at least two items.'; const up = steps.reduce((a, b) => b[0] > a[0] ? b : a), down = steps.reduce((a, b) => b[0] < a[0] ? b : a); return `The biggest rise is +${one(Math.max(0, up[0]))} at ${number(up[1])}. The biggest fall is ${one(Math.min(0, down[0]))} at ${number(down[1])}.`; }
     case 'cumulative': return `Half of your items have a ${word} of ${one(median)} or lower.`;
     case 'transitions': { if (!moves.length) return 'The winning label never changes in this range.'; const tally = {}; moves.forEach(([a, b]) => { const k = a + ':' + b; tally[k] = (tally[k] || 0) + 1; }); const [key, times] = Object.entries(tally).sort((a, b) => b[1] - a[1])[0], [a, b] = key.split(':'); return `The winning label changes ${moves.length.toLocaleString()} times. The most common move is ${labels[a]} to ${labels[b]} (${times} times).`; }
-    case 'context': case 'source': case 'timeline': if (c.type === 'timeline') return `The winning label changes ${moves.length.toLocaleString()} times across ${n.toLocaleString()} items.`; { const r = resultAt(state.focusIndex) || rows[0]; return `The current item is labelled ${labels[r.label_index]} with ${percent(r.certainty)} certainty.`; }
+    case 'context': case 'source': case 'timeline': if (c.type === 'timeline') return `The winning label changes ${moves.length.toLocaleString()} times across ${n.toLocaleString()} items.`; { const r = resultAt(state.focusIndex) || rows[0]; if (tagged) { const on = VIZ.tagsOf(r, job); return on.length ? `The current item carries ${on.map(i => labels[i]).join(', ')}.` : 'The current item carries no tags.'; } return `The current item is labelled ${labels[r.label_index]} with ${percent(r.certainty)} certainty.`; }
     case 'gallery': { const least = rows.reduce((a, b) => b.certainty < a.certainty ? b : a); return `${unsure.toLocaleString()} items have less than 60% certainty. The least certain is ${number(least)} at ${percent(least.certainty)}.`; }
-    case 'reader': { let best = 1, length = 1, label = rows[0].label_index; rows.forEach((r, i) => { length = i && r.label_index === rows[i - 1].label_index ? length + 1 : 1; if (length > best) { best = length; label = r.label_index; } }); return `The longest unbroken stretch is ${best.toLocaleString()} items labelled ${labels[label]}.`; }
+    case 'reader': { let best = 1, length = 1, label = rows[0].label_index; rows.forEach((r, i) => { length = i && r.label_index === rows[i - 1].label_index ? length + 1 : 1; if (length > best) { best = length; label = r.label_index; } }); if (tagged) { const none = sets.filter(s => !s.length).length; return `${(n - none).toLocaleString()} of ${n.toLocaleString()} passages carry at least one tag.`; } return `The longest unbroken stretch is ${best.toLocaleString()} ${best === 1 ? 'item' : 'items'} labelled ${labels[label]}.`; }
     case 'ribbon': case 'overlay': case 'across': {
       if (!compare || compare.columns.length < 2) return 'Judge this source with another model or rubric to compare it here.';
       const others = compare.columns.slice(1), base = compare.columns[0], same = others.filter(o => o.labels.join('|').toLowerCase() === base.labels.join('|').toLowerCase());
@@ -147,8 +152,8 @@ function staticCommands() {
     go('add-card', 'Add a chart', 'Workspace', 'new card visualization', () => openAddCard(), hasJob),
     ...[1, 2, 3, 4, 5, 6].map(n => go('columns-' + n, `Show ${n} ${n === 1 ? 'card' : 'cards'} per row`, 'Workspace', 'grid columns layout', () => setGridColumns(n), () => hasJob() && n <= (dashboard?.maxColumns?.() || 6))),
     ...[['compact', 'Compact'], ['comfortable', 'Medium'], ['tall', 'Tall']].map(([key, name]) => go('rows-' + key, `Use ${name.toLowerCase()} row height`, 'Workspace', 'grid layout size', () => { state.global.rowSize = key; dashboard?.layout(); persist(); }, hasJob)),
-    ...WORKSPACE_TEMPLATES.map(t => go('workspace-' + t.id, `Workspace: ${t.name}`, 'Workspaces', 'template layout grid', () => applyTemplate(t), () => hasJob() && (!t.kinds || t.kinds.includes(sourceKind())))),
-    ...Object.entries(VIZ.TYPES).map(([type, t]) => go('chart-' + type, `Add chart: ${t.name}`, 'Charts', 'card visualization ' + (t.description || ''), () => { if (state.cards.length >= 24) return notify('Up to 24 cards per grid.'); state.cards.push(VIZ.defaults(type)); renderGrid(); persist(); }, hasJob)),
+    ...WORKSPACE_TEMPLATES.map(t => go('workspace-' + t.id, `Workspace: ${t.name}`, 'Workspaces', 'template layout grid', () => applyTemplate(t), () => hasJob() && templateFits(t))),
+    ...Object.entries(VIZ.TYPES).filter(([type]) => isTagged(state.job?.config) ? TAG_CARD_TYPES.includes(type) : !TAG_ONLY.includes(type)).map(([type, t]) => go('chart-' + type, `Add chart: ${t.name}`, 'Charts', 'card visualization ' + (t.description || ''), () => { if (state.cards.length >= 24) return notify('Up to 24 cards per grid.'); state.cards.push(VIZ.defaults(type)); renderGrid(); persist(); }, hasJob)),
     ...Object.entries(VIZ.PALETTES).map(([key, p]) => go('palette-' + key, `Palette: ${p.name}`, 'Palettes', 'color colors ' + p.group, () => setPalette(key))),
     ...(state.status?.models || []).filter(m => m.installed).map(m => go('model-' + m.key, `Use model: ${m.name}`, 'Models', 'engine ' + m.modalities.join(' '), () => { state.model = m.key; modelBadge(); notify(`Using ${m.name}.`); })),
     ...allArticles().map(a => go('article-' + a.id, a.title, 'Wiki', 'help wiki ' + a.group, () => openWiki(a.id)))

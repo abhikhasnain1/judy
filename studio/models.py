@@ -9,18 +9,28 @@ import time
 from pathlib import Path
 from .catalog import CATALOG, installed, public, registry
 from .provider import validate_parameters
+from .tags import tag_question
 
 MODELS = CATALOG
 
 # Adapters that can take user-labelled examples: KnowLine reads them in its instructions,
 # GLiClass through its native few-shot `examples`. NLI and CLIP/SigLIP use labels only for agreement.
 EXAMPLE_ADAPTERS = ('knowline', 'llm', 'gliclass', 'gliclass_vl', 'systemone', 'openai')
+# Engines that can say yes or no to each tag on its own. CLAP only ranks labels against each other.
+TAG_ADAPTERS = ('knowline', 'llm', 'gliclass', 'gliclass_vl', 'clip', 'nli', 'systemone', 'openai')
 TEXT_FREE_ADAPTERS = ('clip', 'clap')   # these match media against label text and load no separate tokenizer
 
 
 def usable_examples(config):
     """Examples whose label still exists in the rubric, with that label's current index."""
     index = {o['label'].casefold(): i for i, o in enumerate(config['options'])}
+    if config.get('mode') == 'tags':
+        out = []
+        for e in config.get('examples') or []:
+            if e.get('text') and e.get('tags') is not None:
+                found = sorted(index[t.casefold()] for t in e['tags'] if t.casefold() in index)
+                out.append({**e, 'label': ', '.join(config['options'][i]['label'] for i in found) or 'No tags', 'label_indices': found})
+        return out
     return [{**e, 'label_index': index[e['label'].casefold()]}
             for e in config.get('examples') or [] if e.get('text') and e['label'].casefold() in index]
 
@@ -47,6 +57,8 @@ def rubric_inputs(config, text, context, adapter, image=None):
 
 
 def decoder_question(config, instruction, labels):
+    if config["mode"] == "tags":
+        return {f"t{i}": {"type": "noul", "instructions": tag_question(instruction, o)} for i, o in enumerate(config["options"])}
     if config["mode"] == "ordinal":
         return {"type": "score", "instructions": instruction, "criteria": labels}
     return {"type": "choice", "instructions": instruction, "criteria": {str(i): value for i, value in enumerate(labels)}}
@@ -67,7 +79,8 @@ def render_decoder(template, answer_labels, adapter, parameters, config, text, c
     # Read-twice is a trained KnowLine Gen5.5 behaviour; generic LLMs default to reading once.
     layout = {'read_twice': adapter == 'knowline', 'twice_max_tokens': 3000, **parameters.get('layout', {})}
     offsets = layout.pop('rotations', [0])
-    request = {'state': state, 'questions': {'q': decoder_question(config, instruction, labels)}}
+    asked = decoder_question(config, instruction, labels)
+    request = {'state': state, 'questions': asked if config['mode'] == 'tags' else {'q': asked}}
     return render_request(request, template, Layout(**layout), rotations=offsets, labels=answer_labels), offsets
 
 
@@ -83,7 +96,8 @@ def nli_hypothesis(config, parameters):
 
 
 def gliclass_examples(examples, labels, parameters):
-    return list(parameters.get('call', {}).get('examples') or []) + [{'text': e['text'], 'labels': [labels[e['label_index']]]} for e in examples]
+    chosen = [{'text': e['text'], 'labels': [labels[i] for i in e['label_indices']] if 'label_indices' in e else [labels[e['label_index']]]} for e in examples]
+    return list(parameters.get('call', {}).get('examples') or []) + [e for e in chosen if e['labels']]
 
 
 class TemplateRenderer:
@@ -110,7 +124,8 @@ class TemplateRenderer:
         texts = []
         for part in (plain, marked):
             rendered, offsets = render_decoder(tokenizer, labels, info['adapter'], parameters, part['config'], part['text'], part['context'])
-            texts.append(rendered['prompts']['q'][offsets[0]][0])
+            first = 't0' if part['config']['mode'] == 'tags' else 'q'
+            texts.append(rendered['prompts'][first][offsets[0]][0])
         return {'plain': texts[0], 'marked': texts[1], 'read_twice': rendered['twice'],
                 'tokens': len(tokenizer.encode(texts[0], add_special_tokens=False, truncation=False))}
 
@@ -171,6 +186,11 @@ EXPLICIT_TOLERANCE = 0.05
 
 def result_from_probabilities(values, mode):
     p = [float(v) for v in values]
+    if mode == "tags":       # each tag is its own yes-or-no answer, so these do not add up to 1
+        if not p or any(not math.isfinite(v) or v < 0 or v > 1 for v in p):
+            raise ValueError("The model returned invalid tag probabilities.")
+        best = max(range(len(p)), key=p.__getitem__)
+        return {"probabilities": p, "label_index": best, "certainty": p[best], "score": None}
     if len(p) < 2 or any(not math.isfinite(v) or v < 0 for v in p) or sum(p) <= 0:
         raise ValueError("The model returned an invalid label distribution.")
     p = [v / sum(p) for v in p]
@@ -294,6 +314,19 @@ class ModelManager(ItemScoring):
         if self.adapter in ("knowline", "llm"):
             rendered, offsets = render_decoder(self.processor if image else self.tokenizer, self.labels, self.adapter,
                                                self.parameters, config, text, context, image)
+            if config['mode'] == 'tags':
+                questions = []
+                for i in range(len(config['options'])):
+                    prompt, keys = rendered['prompts'][f't{i}'][offsets[0]]
+                    if image:
+                        from PIL import Image
+                        with Image.open(image) as source:
+                            inputs = self.processor(text=[prompt], images=[source.convert('RGB')], **{'return_tensors': 'pt', **self.parameters.get('process', {})})
+                        questions.append({'inputs': inputs, 'yes': list(keys).index('true'), 'count': int(inputs['input_ids'].shape[-1])})
+                    else:
+                        tokens = self.tokenizer.encode(prompt, **{'add_special_tokens': False, **self.parameters.get('tokenize', {}), 'truncation': False})
+                        questions.append({'tokens': tokens, 'yes': list(keys).index('true'), 'count': len(tokens)})
+                return {'questions': questions, 'count': max(q['count'] for q in questions)}
             variants = []
             for offset in offsets:
                 prompt = rendered['prompts']['q'][offset][0]
@@ -322,6 +355,8 @@ class ModelManager(ItemScoring):
             if not image:
                 raise ValueError('This model accepts images and video frames only.')
             from PIL import Image
+            if config['mode'] == 'tags' and not str(self.model.config.model_type).startswith('siglip'):
+                raise ValueError('This image model cannot judge each tag on its own. Use SigLIP, KnowLine or GLiClass Vision for tags.')
             prompts = visual_prompts(config, labels)
             max_tokens = min(self.info['limit'], getattr(self.model.config.text_config, 'max_position_embeddings', 64))
             counts = [len(self.processor.tokenizer.encode(p)) for p in prompts]
@@ -333,7 +368,7 @@ class ModelManager(ItemScoring):
         if self.adapter == 'nli':
             hypothesis = nli_hypothesis(config, self.parameters)
             count = max(len(self.tokenizer.encode(state, hypothesis.format(label))) for label in labels)
-            return {'state': state, 'labels': labels, 'hypothesis': hypothesis, 'count': count}
+            return {'state': state, 'labels': labels, 'hypothesis': hypothesis, 'count': count, 'tags': config['mode'] == 'tags'}
         call = self.parameters.get('call', {})
         prompt = call.get('prompt') or instruction
         input_text = 'Classify the attached image.' if image else state
@@ -354,7 +389,7 @@ class ModelManager(ItemScoring):
         finally:
             pipe.max_length = previous_limit
         return {'state': input_text, 'instruction': prompt, 'labels': labels, 'image': str(image) if image else None, 'count': count,
-                'examples': merged if examples else None}
+                'examples': merged if examples else None, 'tags': config['mode'] == 'tags'}
 
     def predict(self, prepared, config):
         import torch
@@ -364,7 +399,13 @@ class ModelManager(ItemScoring):
         provider_output = None
         raw_values = None
         with torch.inference_mode():
-            if self.adapter in ('knowline', 'llm'):
+            if 'questions' in prepared:
+                values = []
+                for q in prepared['questions']:
+                    inputs = q['inputs'].to(self.model.device) if 'inputs' in q else {'input_ids': torch.tensor([q['tokens']], device=self.model.device)}
+                    output = self.model(**inputs, **{'use_cache': False, 'logits_to_keep': 1, **forward})
+                    values.append(output.logits[0, -1, self.ids[:2]].float().softmax(-1)[q['yes']].item())
+            elif self.adapter in ('knowline', 'llm'):
                 from knowline_layout import combine_rotations
                 by_offset = {}
                 for variant in prepared['variants']:
@@ -375,7 +416,8 @@ class ModelManager(ItemScoring):
                 values = combine_rotations(by_offset)
             elif self.adapter == 'clip':
                 output = self.model(**prepared['inputs'].to(self.model.device), **forward)
-                values = output.logits_per_image[0].float().softmax(-1).cpu().tolist()
+                logits = output.logits_per_image[0].float()
+                values = (logits.sigmoid() if config['mode'] == 'tags' else logits.softmax(-1)).cpu().tolist()
             elif self.adapter == 'clap':
                 output = self.model(**prepared['inputs'].to(self.model.device), **forward)
                 values = output.logits_per_audio[0].float().softmax(-1).cpu().tolist()
@@ -393,12 +435,12 @@ class ModelManager(ItemScoring):
                 post = self.model.register_forward_hook(after, with_kwargs=True)
                 try:
                     if self.adapter == 'nli':
-                        provider_output = self.pipeline(prepared['state'], prepared['labels'], **{'hypothesis_template': prepared['hypothesis'], 'multi_label': False, **self.parameters.get('call', {})})
+                        provider_output = self.pipeline(prepared['state'], prepared['labels'], **{'hypothesis_template': prepared['hypothesis'], 'multi_label': prepared['tags'], **self.parameters.get('call', {})})
                         scores = dict(zip(provider_output['labels'], provider_output['scores']))
                         values = [scores[label] for label in prepared['labels']]
                         raw_values = values
                     else:
-                        call = {'prompt': prepared['instruction'], **self.parameters.get('call', {})}
+                        call = {'prompt': prepared['instruction'], **self.parameters.get('call', {}), **({'classification_type': 'multi-label'} if prepared['tags'] else {})}
                         if prepared.get('examples'):
                             call['examples'] = prepared['examples']
                         if prepared.get('image'):
@@ -438,7 +480,7 @@ class ModelManager(ItemScoring):
 
     def _batchable(self, prepared):
         if self.adapter in ('knowline', 'llm'):
-            return all('tokens' in v for p in prepared for v in p['variants'])  # images go one at a time
+            return all('variants' in p and all('tokens' in v for v in p['variants']) for p in prepared)  # images and tags go one at a time
         return True
 
     def score(self, items, config):
@@ -600,7 +642,8 @@ class ModelManager(ItemScoring):
                 image_keys = [k for k in first if k.startswith(('pixel', 'image', 'spatial'))]
                 inputs = {k: (torch.cat([p['inputs'][k] for p in prepared]) if k in image_keys else v) for k, v in first.items()}
                 output = self.model(**{k: v.to(self.model.device) for k, v in inputs.items()}, **forward)
-                values = output.logits_per_image.float().softmax(-1).cpu().tolist()
+                logits = output.logits_per_image.float()
+                values = (logits.sigmoid() if config['mode'] == 'tags' else logits.softmax(-1)).cpu().tolist()
                 extras = [{} for _ in prepared]
             else:
                 values, extras = self._pipeline_batch(prepared, forward)
@@ -625,14 +668,14 @@ class ModelManager(ItemScoring):
         try:
             if self.adapter == 'nli':
                 outputs = self.pipeline([p['state'] for p in prepared], prepared[0]['labels'],
-                                        **{'hypothesis_template': prepared[0]['hypothesis'], 'multi_label': False,
+                                        **{'hypothesis_template': prepared[0]['hypothesis'], 'multi_label': prepared[0]['tags'],
                                            **self.parameters.get('call', {}), 'batch_size': len(prepared)})
                 values = []
                 for p, o in zip(prepared, outputs):
                     scores = dict(zip(o['labels'], o['scores']))
                     values.append([scores[label] for label in p['labels']])
                 return values, [{'provider_scores': v, 'provider_output': o} for v, o in zip(values, outputs)]
-            call = {'prompt': prepared[0]['instruction'], **self.parameters.get('call', {}), 'batch_size': len(prepared)}
+            call = {'prompt': prepared[0]['instruction'], **self.parameters.get('call', {}), 'batch_size': len(prepared), **({'classification_type': 'multi-label'} if prepared[0]['tags'] else {})}
             if prepared[0].get('examples'):
                 call['examples'] = prepared[0]['examples']
             if prepared[0].get('image'):

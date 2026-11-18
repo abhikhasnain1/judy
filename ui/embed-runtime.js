@@ -1,4 +1,4 @@
-const job={config:packageData.configuration,chunks:packageData.chunks,results:packageData.results},theme=packageData.theme;
+const job={config:packageData.configuration,tag_cutoffs:packageData.tag_cutoffs,chunks:packageData.chunks,results:packageData.results},theme=packageData.theme;
 document.body.style.background=VIZ.theme({theme:'global',palette:'global'},theme).bg;
 for(const card of packageData.cards){
  if(['source','gallery','reader','across'].includes(card.type))continue;

@@ -14,13 +14,13 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .documents import assemble, chunks_for, import_document
-from .models import EXAMPLE_ADAPTERS, MODELS, ModelManager
+from .models import EXAMPLE_ADAPTERS, MODELS, TAG_ADAPTERS, ModelManager
 from .worker import WorkerModels, WorkerStopped
 
 PREFLIGHT_STEP = 256   # items per input-limit check call (pause is honoured between calls)
 STOP_GRACE = 3.0       # seconds a pause/stop may wait for the current batch before the worker is ended
 from .catalog import registry, register, installed, list_api_models, public, ADAPTERS
-from . import database
+from . import database, tags as tagging
 from .audio import import_audio
 from .library import FileLibrary
 from .media import import_images, import_video, media_chunks
@@ -135,7 +135,7 @@ def select_examples(labels, limit=EXAMPLES_MAX):
                 chosen.append(queue.pop(0))
             if not queue:
                 queues.remove(queue)
-    return [{"id": i["id"], "text": i["text"][:EXAMPLE_TEXT], "label": i["label"]} for i in chosen]
+    return [{"id": i["id"], "text": i["text"][:EXAMPLE_TEXT], "label": i["label"], **({"tags": i["tags"]} if "tags" in i else {})} for i in chosen]
 
 
 def trial_seconds_per_item(count_seconds, counted, score_seconds, scored):
@@ -386,6 +386,8 @@ class Studio:
         manifest = Path(model_info['path']) / 'ready.json'
         if not installed(model_info):
             raise ValueError("Install the selected model in Models & setup first.")
+        if config['mode'] == 'tags' and model_info['adapter'] not in TAG_ADAPTERS:
+            raise ValueError(f"{model_info['name']} cannot judge each tag on its own. Choose another model for tags.")
         supported = model_info['adapter'] in EXAMPLE_ADAPTERS
         config.update(self.rubrics.ensure(config) if record else self.rubrics.stamp(config))
         config['examples'] = select_examples(self.labels_for(config)) if config['use_examples'] and supported else []
@@ -411,7 +413,15 @@ class Studio:
         config = validate_config(p["config"])
         owner = self.rubrics.ensure(config)["rubric_id"]
         names = {o["label"].casefold(): o["label"] for o in config["options"]}
-        label = names.get(str(p.get("label", "")).casefold())
+        chosen_tags = None
+        if config["mode"] == "tags":
+            if not isinstance(p.get("tags"), list) or any(str(t).casefold() not in names for t in p["tags"]):
+                raise ValueError("Choose tags from this rubric.")
+            picked = {str(t).casefold() for t in p["tags"]}
+            chosen_tags = [o["label"] for o in config["options"] if o["label"].casefold() in picked]
+            label = ", ".join(chosen_tags) or tagging.NO_TAGS
+        else:
+            label = names.get(str(p.get("label", "")).casefold())
         if not label:
             raise ValueError("Choose one of the rubric's labels.")
         with self.lock:
@@ -441,6 +451,8 @@ class Studio:
                             "document_name": doc["name"], "text": text, "start": start, "end": end, "image": image}
                     items.append(item)
             item.update(label=label, created=time.time(), rubric_id=item.get("rubric_id") or owner)
+            if chosen_tags is not None:
+                item["tags"] = chosen_tags
             self._save_labels(items)
             return copy.deepcopy(item)
 
@@ -456,7 +468,7 @@ class Studio:
         for chunk in chunks:
             label = by_item.get(item_key(doc_id, chunk.get("start"), chunk.get("end"), chunk.get("image")))
             if label:
-                items.append({"index": chunk["index"], "id": label["id"], "label": label["label"], "example": label["id"] in used})
+                items.append({"index": chunk["index"], "id": label["id"], "label": label["label"], "example": label["id"] in used, **({"tags": label["tags"]} if "tags" in label else {})})
         return {"items": items, "total": len(by_item)}
 
     def unlabel_item(self, id):
@@ -505,7 +517,12 @@ class Studio:
             if missing:
                 raise ValueError("One of these runs no longer exists.")
             jobs = [copy.deepcopy(self.jobs[i]) for i in ids]
-        human = {j["id"]: {i["index"]: i["label"] for i in self.run_labels(j["id"])["items"] if not i["example"]} for j in jobs}
+        def yours(job, item):
+            if job["config"]["mode"] != "tags":
+                return item["label"]
+            picked = {t.casefold() for t in item.get("tags") or []}
+            return ", ".join(o["label"] for o in job["config"]["options"] if o["label"].casefold() in picked) or tagging.NO_TAGS
+        human = {j["id"]: {i["index"]: yours(j, i) for i in self.run_labels(j["id"])["items"] if not i["example"]} for j in jobs}
         return (jobs, *database.build(jobs, human))
 
     def _first_prompt(self, job):
@@ -529,6 +546,20 @@ class Studio:
         stats = database.statistics(columns, chosen)
         prompts = {j["id"]: self._first_prompt(j) for j in jobs} if p.get("format") == "bundle" else {}
         return database.export(columns, chosen, jobs, stats, p.get("format"), prompts, {"name": "Judy", "format": "judy.results/v1"})
+
+    def learn_tag_cutoffs(self, id):
+        """Set each tag's cutoff from your labels on this run. Labels that guided the run as examples are left out."""
+        with self.lock:
+            job = copy.deepcopy(self.jobs[id])
+        if job["config"]["mode"] != "tags":
+            raise ValueError("This run does not use tags.")
+        options, by_index = job["config"]["options"], {r["index"]: r for r in job["results"] if "probabilities" in r}
+        place = {o["label"].casefold(): i for i, o in enumerate(options)}
+        rows = [{"probabilities": by_index[i["index"]]["probabilities"], "tags": {place[t.casefold()] for t in i.get("tags") or [] if t.casefold() in place}}
+                for i in self.run_labels(id)["items"] if not i["example"] and i["index"] in by_index]
+        cutoffs, report = tagging.learn(rows, options, job.get("tag_cutoffs"))
+        self._update(id, tag_cutoffs=cutoffs)
+        return {"cutoffs": cutoffs, "report": report, "labelled": len(rows)}
 
     def rubric_preview(self, p):
         """The exact text an engine would receive for a rubric that may still be half written."""
@@ -563,7 +594,7 @@ class Studio:
             try:
                 request = template_request(config, item, chosen)
                 rendered = self.models.render_prompt(model, request["plain"], request["marked"], config.get("provider") or None)
-                out.update(blocks=[template_block(rendered)], exact=True, tokens=rendered["tokens"], read_twice=rendered["read_twice"])
+                out.update(blocks=[template_block(rendered, config.get("mode") == "tags")], exact=True, tokens=rendered["tokens"], read_twice=rendered["read_twice"])
             except (ValueError, OSError, WorkerStopped) as exc:
                 out["template_error"] = str(exc)
         return out
@@ -603,7 +634,7 @@ class Studio:
             source = self._source(docs, label["document_id"]) if item.get("check") else doc
             work.append({**self._item(chunk, config, source), "exclude": label["id"] if label else None})
             rows.append({"index": chunk["index"], "chunk": trial_chunk(chunk), "check": bool(item.get("check")),
-                         "label_id": label and label["id"], "human": label and label["label"],
+                         "label_id": label and label["id"], "human": label and label["label"], "human_tags": label.get("tags") if label else None,
                          "document_name": label["document_name"] if item.get("check") else None})
         return work, rows
 
@@ -722,6 +753,8 @@ class Studio:
                      "seconds_per_item": None, "estimate_seconds": None, "device": None, "batching": None, "examples_used": 0}
             if modality not in info["modalities"]:
                 entry.update(status="error", error="This engine does not take this kind of input.")
+            elif config["mode"] == "tags" and info["adapter"] not in TAG_ADAPTERS:
+                entry.update(status="error", error="This engine cannot judge each tag on its own.")
             elif not installed(info):
                 entry.update(status="error", error="Download this engine in the model library first.")
             engines.append(entry)
@@ -863,6 +896,13 @@ class Studio:
             return self.library.delete_group(p['id'])
         if method == 'use_files':
             return self.library.resolve(p.get('ids'), p.get('name'), self._document, lambda doc: atomic_json(self.root / "documents" / (doc["id"] + ".json"), doc))
+        if method == 'tag_cutoffs':
+            with self.lock:
+                cutoffs = tagging.clean_cutoffs(p.get("cutoffs"), self.jobs[p["id"]]["config"]["options"])
+                self._update(p["id"], tag_cutoffs=cutoffs)
+            return cutoffs
+        if method == 'learn_tag_cutoffs':
+            return self.learn_tag_cutoffs(p["id"])
         if method == 'db_runs':
             with self.lock:
                 jobs = sorted((j for j in self.jobs.values() if j.get("results")), key=lambda j: j["created"], reverse=True)

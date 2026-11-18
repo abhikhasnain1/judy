@@ -30,7 +30,7 @@ function syncRubricCard() {
   const options = optionsFromForm(), ranked = state.mode === 'ordinal', version = state.rubric?.version;
   $('rubricCardName').textContent = $('trackName').value || 'Untitled rubric';
   $('rubricCardMeta').textContent = [state.rubric ? (version ? 'Version ' + version : 'Edited') : 'Not saved yet',
-    `${options.length} ${ranked ? 'ranked levels' : 'categories'}`].join(' · ');
+    `${options.length} ${state.mode === 'tags' ? 'tags' : ranked ? 'ranked levels' : 'categories'}`].join(' · ');
   const colors = VIZ.optionColors({mode: state.mode, options}, state.global.palette, state.global.theme);
   $('rubricCardDots').innerHTML = colors.slice(0, 12).map(c => `<i style="background:${c}"></i>`).join('');
 }
@@ -139,7 +139,7 @@ function renderRubricList() {
   const term = rubricStudio.filter.toLocaleLowerCase(), d = rubricStudio.draft;
   const rows = rubricStudio.list.filter(r => !term || [r.name, ...(r.tags || [])].join(' ').toLocaleLowerCase().includes(term));
   $('rsList').innerHTML = rows.map(r => {
-    const head = r.versions.at(-1), kind = head.mode === 'ordinal' ? 'levels' : 'categories';
+    const head = r.versions.at(-1), kind = {ordinal: 'levels', categories: 'categories', tags: 'tags'}[head.mode];
     return `<button class="rs-entry${r.id === d?.id ? ' active' : ''}" data-rubric="${r.id}"><strong>${esc(r.name)}</strong>
       <small>${head.options.length} ${kind} · v${head.version}${r.runs ? ` · ${r.runs} ${r.runs === 1 ? 'run' : 'runs'}` : ''}</small>
       ${r.id === state.rubric?.id ? '<em>In use</em>' : ''}</button>`;
@@ -166,10 +166,11 @@ function renderRubricOptions() {
   const d = rubricStudio.draft, colors = VIZ.optionColors({mode: d.mode, options: d.options}, state.global.palette, state.global.theme);
   $('rsOptions').innerHTML = d.options.map((o, i) => rubricOptionRow(o, i, d, colors)).join('');
   $('rsAddOption').disabled = d.options.length >= 20;
-  $('rsAddOption').lastElementChild.textContent = d.mode === 'ordinal' ? 'Add level' : 'Add category';
-  $('rsOrderHint').textContent = d.mode === 'ordinal' ? 'Order matters. List levels from lowest to highest.' : 'Order does not carry meaning. Each category gets its own color.';
+  $('rsAddOption').lastElementChild.textContent = {ordinal: 'Add level', categories: 'Add category', tags: 'Add tag'}[d.mode];
+  $('rsOrderHint').textContent = {ordinal: 'Order matters. List levels from lowest to highest.', categories: 'Each item gets one category. Each category gets its own color.', tags: 'Each item can get any number of tags. Each tag is judged on its own.'}[d.mode];
   $('rsRanked').classList.toggle('active', d.mode === 'ordinal');
   $('rsCategories').classList.toggle('active', d.mode === 'categories');
+  $('rsTagMode').classList.toggle('active', d.mode === 'tags');
 }
 function renderRubricBuilder() {
   const d = rubricStudio.draft;
@@ -302,6 +303,7 @@ $('rsQuestion').oninput = withDraft(event => { rubricStudio.draft.instructions =
 const setRubricMode = mode => withDraft(() => { rubricStudio.draft.mode = mode; renderRubricOptions(); touchRubric(); });
 $('rsRanked').onclick = setRubricMode('ordinal');
 $('rsCategories').onclick = setRubricMode('categories');
+$('rsTagMode').onclick = setRubricMode('tags');
 $('rsAddOption').onclick = withDraft(() => {
   const d = rubricStudio.draft;
   d.options.push({label: '', description: ''});

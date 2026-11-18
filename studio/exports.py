@@ -13,6 +13,8 @@ import zipfile
 from pathlib import Path
 from urllib.parse import unquote
 
+from .tags import applied, tag_text
+
 
 def media_uri(root, name):
     base = (Path(root) / 'media').resolve()
@@ -27,7 +29,7 @@ def package(job, cards, global_theme, root, include_data=True, include_source=Tr
         raise ValueError('Select 1–24 cards.')
     result = {'schema': 'judy.cards/v1', 'title': job['config']['name'], 'cards': copy.deepcopy(cards),
               'theme': copy.deepcopy(global_theme), 'model': job.get('model_name', job['config']['model']),
-              'configuration': copy.deepcopy(job['config']), 'chunks': [], 'results': []}
+              'configuration': copy.deepcopy(job['config']), 'tag_cutoffs': copy.deepcopy(job.get('tag_cutoffs') or {}), 'chunks': [], 'results': []}
     indices = {r['index'] for c in cards for r in job['results']
                if r['index'] >= max(0, c.get('start', 1)-1) and (not c.get('end') or r['index'] < c['end'])}
     if include_data:
@@ -51,10 +53,11 @@ def csv_data(data):
     labels = [o['label'] for o in data['configuration']['options']]
     safe = lambda v: "'" + v if isinstance(v, str) and v.lstrip().startswith(('=', '+', '-', '@')) else v
     writer.writerow(['item', 'position', 'timestamp_seconds', 'score_0_100', 'label', 'certainty', 'text', 'source_records_json'] + [safe('probability: '+x) for x in labels])
+    options, tagged = data['configuration']['options'], data['configuration']['mode'] == 'tags'
     for r in data['results']:
         c = data['chunks'][r['index']]
         writer.writerow([r['index']+1, c.get('position', ''), c.get('timestamp', ''), r.get('score'),
-                         safe(labels[r['label_index']]), r['certainty'], safe(c.get('text', '')),
+                         safe(tag_text(applied(r['probabilities'], options, data.get('tag_cutoffs')), options) if tagged else labels[r['label_index']]), r['certainty'], safe(c.get('text', '')),
                          safe(json.dumps(c.get('records', []), ensure_ascii=False))] + r['probabilities'])
     return stream.getvalue()
 

@@ -4,13 +4,16 @@ const HTML_CARDS = ['source', 'gallery', 'reader', 'across'], COMPARE_CARDS = ['
 const GALLERY_STEP = 60, READER_LIMIT = 1500;
 const CARD_INFO = {
   source: ['Source viewer', 'The selected item, with its label probabilities'], gallery: ['Source gallery', 'Every item, filterable by label'], reader: ['Annotated reader', 'The full text, tinted by label'],
-  timeline: ['Source timeline', 'Every item in order, colored by label'], ribbon: ['Run ribbons', 'Each run’s label for every item, stacked'], overlay: ['Run overlay', 'Scores from several runs on one chart'], across: ['Item across runs', 'How each run judged the selected item']
+  timeline: ['Source timeline', 'Every item in order, colored by label'], ribbon: ['Run ribbons', 'Each run’s label for every item, stacked'], overlay: ['Run overlay', 'Scores from several runs on one chart'], across: ['Item across runs', 'How each run judged the selected item'],
+  tagtrack: ['Tag timeline', 'Which tags apply to each item, in order'], tagbars: ['Tag frequency', 'How many items carry each tag'], cooccur: ['Tag pairs', 'How often two tags appear together'], tagcount: ['Tags per item', 'How many tags items usually carry']
 };
 const WORKSPACE_TEMPLATES = [
   {id: 'reading', name: 'Close reading', kinds: ['text', 'data'], columns: 4, cards: [['reader', 2, 2], ['source', 2, 1], ['area', 2, 1], ['timeline', 4, 1], ['stream', 2, 1], ['distribution', 1, 1], ['treemap', 1, 1]]},
   {id: 'images', name: 'Image review', kinds: ['images'], columns: 4, cards: [['gallery', 3, 2], ['source', 1, 2], ['treemap', 1, 1], ['distribution', 1, 1], ['scatter', 1, 1], ['ranked', 1, 1]]},
   {id: 'frames', name: 'Frame timeline', kinds: ['video'], columns: 4, cards: [['timeline', 4, 1], ['source', 2, 2], ['area', 2, 1], ['stream', 2, 1], ['gallery', 4, 2]]},
   {id: 'listening', name: 'Listening room', kinds: ['audio'], columns: 4, cards: [['timeline', 4, 1], ['source', 2, 2], ['area', 2, 1], ['stream', 2, 1], ['gallery', 4, 2]]},
+  {id: 'tags-reading', name: 'Tag review', tagged: true, kinds: ['text', 'data'], columns: 4, cards: [['tagtrack', 4, 1], ['tagbars', 2, 1], ['cooccur', 2, 1], ['reader', 2, 2], ['source', 2, 2]]},
+  {id: 'tags-media', name: 'Tag review', tagged: true, kinds: ['images', 'video', 'audio'], columns: 4, cards: [['tagtrack', 4, 1], ['tagbars', 2, 1], ['cooccur', 2, 1], ['gallery', 3, 2], ['source', 1, 2]]},
   {id: 'models', name: 'Compare models', compare: 'models', columns: 4, cards: [['ribbon', 4, 1], ['overlay', 2, 1], ['across', 1, 2], ['source', 1, 2], ['timeline', 2, 1]]},
   {id: 'rubrics', name: 'Compare rubrics', compare: 'rubrics', columns: 4, cards: [['ribbon', 4, 1], ['overlay', 2, 1], ['across', 1, 2], ['source', 1, 2], ['timeline', 2, 1]]}
 ];
@@ -60,10 +63,11 @@ function drawHtmlCard(c) {
   ({source: drawSource, gallery: drawGallery, reader: drawReader, across: drawAcross})[c.type](c, host);
 }
 function distribution(row, cfg, colors) {
-  return row.probabilities.map((p, i) => `<div class="sc-bar${i === row.label_index ? ' top' : ''}"><span title="${esc(cfg.options[i].label)}">${esc(cfg.options[i].label)}</span><div><i style="width:${p * 100}%;background:${colors[i]}"></i></div><b>${(p * 100).toFixed(1)}%</b></div>`).join('');
+  const on = isTagged(cfg) ? VIZ.tagsOf(row, state.job) : [row.label_index];
+  return row.probabilities.map((p, i) => `<div class="sc-bar${on.includes(i) ? ' top' : ''}"><span title="${esc(cfg.options[i].label)}">${esc(cfg.options[i].label)}</span><div><i style="width:${p * 100}%;background:${colors[i]}"></i></div><b>${(p * 100).toFixed(1)}%</b></div>`).join('');
 }
 function drawSource(c, host) {
-  const row = focusRow(), job = state.job, chunk = job.chunks[row.index], position = job.results.indexOf(row), colors = cardColors(c), key = job.id + ':' + row.index + ':' + cardMode(c);
+  const row = focusRow(), job = state.job, chunk = job.chunks[row.index], position = job.results.indexOf(row), colors = cardColors(c), key = [job.id, row.index, cardMode(c), JSON.stringify(job.tag_cutoffs || {})].join(':');
   if (host.dataset.shown === key) return;
   stopIfLeaving(host);
   host.dataset.shown = key;
@@ -74,12 +78,13 @@ function drawSource(c, host) {
 function stopIfLeaving(host) { if (clipPlaying && host.contains(clipPlaying)) stopClip(); }
 function drawGallery(c, host) {
   const job = state.job, colors = cardColors(c), labels = job.config.options, limit = c.galleryLimit || GALLERY_STEP;
-  const counts = labels.map((_, i) => job.results.filter(r => r.label_index === i).length);
-  let rows = job.results.filter(r => c.galleryLabel === undefined || r.label_index === c.galleryLabel);
+  const tagged = isTagged(job.config), has = (r, i) => tagged ? VIZ.tagsOf(r, job).includes(i) : r.label_index === i;
+  const counts = labels.map((_, i) => job.results.filter(r => has(r, i)).length);
+  let rows = job.results.filter(r => c.galleryLabel === undefined || has(r, c.galleryLabel));
   if (c.gallerySort === 'certainty') rows = [...rows].sort((a, b) => a.certainty - b.certainty);
   const top = host.querySelector('.card-scroll')?.scrollTop || 0;
   host.innerHTML = `<div class="sg-tools"><button class="sg-chip${c.galleryLabel === undefined ? ' on' : ''}" data-label="">All ${job.results.length.toLocaleString()}</button>${labels.map((o, i) => counts[i] ? `<button class="sg-chip${c.galleryLabel === i ? ' on' : ''}" data-label="${i}"><b style="background:${colors[i]}"></b>${esc(o.label)} ${counts[i]}</button>` : '').join('')}<button class="sg-sort" data-sort title="Change the order">${c.gallerySort === 'certainty' ? 'Least certain first' : 'Source order'}</button></div>
-    <div class="sg-grid card-scroll ${job.chunks[0]?.image ? 'pictures' : ''}">${rows.slice(0, limit).map(r => { const chunk = job.chunks[r.index]; return `<div class="sg-tile${r.index === state.focusIndex ? ' selected' : ''}" role="button" tabindex="0" data-focus="${r.index}" style="--tile:${colors[r.label_index]}" title="${esc(labels[r.label_index].label)} · ${(r.certainty * 100).toFixed(0)}%">${itemMedia(chunk, false)}<small><b></b>${esc(labels[r.label_index].label)}<span>${(r.certainty * 100).toFixed(0)}%</span></small></div>`; }).join('')}${rows.length > limit ? `<button class="sg-more" data-more>Show ${Math.min(GALLERY_STEP, rows.length - limit)} more of ${(rows.length - limit).toLocaleString()}</button>` : ''}</div>`;
+    <div class="sg-grid card-scroll ${job.chunks[0]?.image ? 'pictures' : ''}">${rows.slice(0, limit).map(r => { const chunk = job.chunks[r.index]; const on = tagged ? VIZ.tagsOf(r, job) : []; return `<div class="sg-tile${r.index === state.focusIndex ? ' selected' : ''}" role="button" tabindex="0" data-focus="${r.index}" style="--tile:${tagged ? (on.length ? colors[on[0]] : 'transparent') : colors[r.label_index]}" title="${tagged ? esc(on.map(i => labels[i].label).join(', ') || 'No tags') : `${esc(labels[r.label_index].label)} · ${(r.certainty * 100).toFixed(0)}%`}">${itemMedia(chunk, false)}${tagged ? `<div class="tag-list">${tagChips(on, job.config, colors)}</div>` : `<small><b></b>${esc(labels[r.label_index].label)}<span>${(r.certainty * 100).toFixed(0)}%</span></small>`}</div>`; }).join('')}${rows.length > limit ? `<button class="sg-more" data-more>Show ${Math.min(GALLERY_STEP, rows.length - limit)} more of ${(rows.length - limit).toLocaleString()}</button>` : ''}</div>`;
   host.querySelector('.card-scroll').scrollTop = top;
   host.querySelectorAll('[data-label]').forEach(b => b.onclick = () => { c.galleryLabel = b.dataset.label === '' ? undefined : +b.dataset.label; c.galleryLimit = GALLERY_STEP; drawHtmlCard(c); persist(); });
   host.querySelector('[data-sort]').onclick = () => { c.gallerySort = c.gallerySort === 'certainty' ? 'source' : 'certainty'; drawHtmlCard(c); persist(); };
@@ -93,7 +98,7 @@ function bindFocus(c, host) {
 }
 function drawReader(c, host) {
   const job = state.job, colors = cardColors(c), rows = job.results.slice(0, READER_LIMIT), top = host.querySelector('.card-scroll')?.scrollTop || 0;
-  host.innerHTML = `<div class="sr-text card-scroll">${rows.map(r => `<mark tabindex="0" role="button" data-focus="${r.index}" class="${r.index === state.focusIndex ? 'selected' : ''}" style="--mark:${colors[r.label_index]}" title="${esc(job.config.options[r.label_index].label)} · ${(r.certainty * 100).toFixed(0)}%">${esc(job.chunks[r.index].text)}</mark>`).join(' ')}${job.results.length > READER_LIMIT ? `<p class="sr-more">Showing the first ${READER_LIMIT.toLocaleString()} of ${job.results.length.toLocaleString()} items.</p>` : ''}</div>
+  host.innerHTML = `<div class="sr-text card-scroll">${rows.map(r => { const tagged = isTagged(job.config), on = tagged ? VIZ.tagsOf(r, job) : [r.label_index]; return `<mark tabindex="0" role="button" data-focus="${r.index}" class="${r.index === state.focusIndex ? 'selected' : ''}${on.length ? '' : ' untagged'}" style="--mark:${colors[on[0] ?? 0]}" title="${tagged ? esc(on.map(i => job.config.options[i].label).join(', ') || 'No tags') : `${esc(job.config.options[r.label_index].label)} · ${(r.certainty * 100).toFixed(0)}%`}">${esc(job.chunks[r.index].text)}</mark>`; }).join(' ')}${job.results.length > READER_LIMIT ? `<p class="sr-more">Showing the first ${READER_LIMIT.toLocaleString()} of ${job.results.length.toLocaleString()} items.</p>` : ''}</div>
     <div class="sr-key">${job.config.options.map((o, i) => `<span><b style="background:${colors[i]}"></b>${esc(o.label)}</span>`).join('')}</div>`;
   host.querySelector('.card-scroll').scrollTop = top;
   bindFocus(c, host);
@@ -105,7 +110,7 @@ function drawAcross(c, host) {
   const at = data.items.indexOf(row.index);
   host.innerHTML = `<div class="sa-runs card-scroll">${data.columns.map((run, i) => {
     const cell = data.series[run.id]?.[at], colors = VIZ.optionColors({mode: run.mode, options: run.options}, cardPalette(c), cardMode(c));
-    return `<section><h4><em>R${i + 1}</em>${esc(run.model_name)}<small>${esc(run.rubric)}${run.version ? ' v' + run.version : ''}</small></h4>${cell ? `<strong><b style="background:${colors[cell.index]}"></b>${esc(run.labels[cell.index])} <span>${(cell.certainty * 100).toFixed(0)}%</span></strong><div class="sa-stack">${cell.probabilities.map((p, j) => `<i style="flex:${p};background:${colors[j]}" title="${esc(run.labels[j])}: ${(p * 100).toFixed(1)}%"></i>`).join('')}</div>` : '<p class="card-note">This item is not in this run.</p>'}</section>`;
+    return `<section><h4><em>R${i + 1}</em>${esc(run.model_name)}<small>${esc(run.rubric)}${run.version ? ' v' + run.version : ''}</small></h4>${cell?.tags ? `<div class="tag-list">${tagChips(cell.tags, {options: run.options}, colors)}</div>` : cell ? `<strong><b style="background:${colors[cell.index]}"></b>${esc(run.labels[cell.index])} <span>${(cell.certainty * 100).toFixed(0)}%</span></strong><div class="sa-stack">${cell.probabilities.map((p, j) => `<i style="flex:${p};background:${colors[j]}" title="${esc(run.labels[j])}: ${(p * 100).toFixed(1)}%"></i>`).join('')}</div>` : '<p class="card-note">This item is not in this run.</p>'}</section>`;
   }).join('')}</div>`;
 }
 const noRunsNote = c => `Judge this source with another ${(c.compareKind || 'models') === 'rubrics' ? 'rubric' : 'model'} to compare the results here.`;
@@ -140,7 +145,7 @@ async function loadCompare(c, force = false) {
 // --- adding cards, templates and editing ------------------------------------------------------------
 function openAddCard() {
   if (!state.job?.results.length) return;
-  const kind = sourceKind(), groups = [['Charts', Object.entries(VIZ.TYPES).filter(([k]) => !CARD_INFO[k] && k !== 'context')], ['Source', ['context', 'source', 'gallery', 'reader', 'timeline'].filter(k => k !== 'reader' || ['text', 'data'].includes(kind)).map(k => [k, VIZ.TYPES[k]])], ['Compare runs', ['ribbon', 'overlay', 'across'].map(k => [k, VIZ.TYPES[k]])]];
+  const kind = sourceKind(), tagged = isTagged(state.job.config), allowed = k => !tagged || TAG_CARD_TYPES.includes(k), groups = [...(tagged ? [['Tags', TAG_ONLY.map(k => [k, VIZ.TYPES[k]])]] : []), ['Charts', Object.entries(VIZ.TYPES).filter(([k]) => !CARD_INFO[k] && k !== 'context' && allowed(k))], ['Source', ['context', 'source', 'gallery', 'reader', 'timeline'].filter(k => allowed(k) && (k !== 'reader' || ['text', 'data'].includes(kind))).map(k => [k, VIZ.TYPES[k]])], ['Compare runs', ['ribbon', 'overlay', 'across'].filter(allowed).map(k => [k, VIZ.TYPES[k]])]];
   $('cardTypes').innerHTML = groups.map(([name, list]) => `<h3>${name}</h3><div>${list.map(([k, v]) => `<button data-type="${k}"><strong>${esc(v.name)}</strong><small>${esc(v.description || 'Source beside a chart')}</small></button>`).join('')}</div>`).join('');
   $('cardTypes').querySelectorAll('[data-type]').forEach(b => b.onclick = () => {
     if (state.cards.length >= 24) return notify('Up to 24 cards per grid.');
@@ -164,7 +169,7 @@ function applyTemplate(template) {
 const templateBase = renderLayoutDropdown;
 renderLayoutDropdown = function () {
   templateBase();
-  const kind = sourceKind(), list = WORKSPACE_TEMPLATES.filter(t => !t.kinds || t.kinds.includes(kind));
+  const list = WORKSPACE_TEMPLATES.filter(templateFits);
   $('layoutTemplates').innerHTML = `<span>Workspaces</span><div>${list.map(t => `<button data-template="${t.id}">${esc(t.name)}</button>`).join('')}</div>`;
   $('layoutTemplates').querySelectorAll('[data-template]').forEach(b => b.onclick = () => applyTemplate(WORKSPACE_TEMPLATES.find(t => t.id === b.dataset.template)));
 };

@@ -24,8 +24,8 @@ def rubric_key(config):
 
 def validate_content(c):
     """Check the model-facing part of a rubric, cleaning label text in place."""
-    if c.get("mode") not in ("ordinal", "categories"):
-        raise ValueError("Select ordered levels or categories.")
+    if c.get("mode") not in ("ordinal", "categories", "tags"):
+        raise ValueError("Select ranked levels, categories or tags.")
     if not isinstance(c.get("options"), list) or not 2 <= len(c["options"]) <= 20:
         raise ValueError("Use between 2 and 20 options.")
     names = []

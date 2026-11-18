@@ -19,6 +19,8 @@ from itertools import combinations
 
 import numpy as np
 
+from . import tags as tagging
+
 MAX_RUNS = 8
 SECRET = re.compile(r"(api[_-]?key|token|secret|password|authorization)", re.I)
 
@@ -41,7 +43,7 @@ def describe_run(job):
             "model": c.get("model"), "model_name": job.get("model_name") or c.get("model"), "model_id": manifest.get("id") or manifest.get("model") or c.get("model"), "model_revision": manifest.get("revision"),
             "source": job.get("document_name"), "document_id": job.get("document_id"), "modality": job.get("modality", "text"),
             "unit": c.get("unit"), "size": c.get("size"), "context": c.get("context"), "examples": len(c.get("examples") or []),
-            "device": job.get("device"), "seconds": job.get("elapsed_seconds")}
+            "device": job.get("device"), "seconds": job.get("elapsed_seconds"), "tag_cutoffs": job.get("tag_cutoffs") or {}}
 
 
 def item_id(chunk, seen):
@@ -71,12 +73,14 @@ def build(jobs, human):
             if result.get("error") or "label_index" not in result:
                 continue
             chunk, key = chunks[result["index"]], ids[result["index"]]
+            tagged = job["config"]["mode"] == "tags"
+            picked = tagging.applied(result["probabilities"], job["config"]["options"], job.get("tag_cutoffs")) if tagged else None
             row = by_id.get(key)
             if row is None:
                 row = by_id[key] = {"id": key, "order": len(rows), "number": result["index"] + 1, "text": chunk.get("text", ""), "image": chunk.get("image"), "audio": chunk.get("audio"),
                                     "clip_start": chunk.get("clip_start"), "clip_end": chunk.get("clip_end"), "peaks": chunk.get("peaks"), "source": chunk.get("source") or job.get("document_name"), "cells": {}}
                 rows.append(row)
-            row["cells"][run] = {"index": result["label_index"], "label": labels[result["label_index"]], "certainty": result["certainty"], "score": result.get("score"),
+            row["cells"][run] = {"index": result["label_index"], "label": tagging.tag_text(picked, job["config"]["options"]) if tagged else labels[result["label_index"]], "tags": picked, "certainty": result["certainty"], "score": result.get("score"),
                                  "probabilities": result["probabilities"], "fidelity": result.get("fidelity"), "human": human.get(run, {}).get(result["index"])}
     keys = {c["id"]: label_key(c) for c in columns}
     for row in rows:
@@ -111,7 +115,10 @@ def pair_stats(left, right, rows):
     out = {"a": left["id"], "b": right["id"], "shared": len(shared), "comparable": label_key(left) == label_key(right)}
     if not shared:
         return out
-    if out["comparable"]:
+    if out["comparable"] and left["mode"] == "tags":
+        names = [[{left["labels"][i].casefold() for i in c[left["id"]]["tags"]}, {right["labels"][i].casefold() for i in c[right["id"]]["tags"]}] for c in shared]
+        out.update(agreement=sum(a == b for a, b in names) / len(names), overlap=float(np.mean([tagging.jaccard(a, b) for a, b in names])))
+    elif out["comparable"]:
         a, b = [c[left["id"]]["label"].casefold() for c in shared], [c[right["id"]]["label"].casefold() for c in shared]
         levels = [n.casefold() for n in left["labels"]] if left["mode"] == "ordinal" else None
         out.update(agreement=sum(x == y for x, y in zip(a, b)) / len(a), kappa=kappa(a, b), weighted_kappa=kappa(a, b, levels) if levels else None)
@@ -130,7 +137,7 @@ def statistics(columns, rows):
     for c in columns:
         cells = [r["cells"][c["id"]] for r in rows if c["id"] in r["cells"]]
         checked = [x for x in cells if x["human"]]
-        counts = [sum(x["label"] == label for x in cells) for label in c["labels"]]
+        counts = [sum(i in x["tags"] if x["tags"] is not None else x["label"] == label for x in cells) for i, label in enumerate(c["labels"])]
         runs[c["id"]] = {"items": len(cells), "counts": counts, "certainty": float(np.mean([x["certainty"] for x in cells])) if cells else None,
                          "labelled": len(checked), "matches": sum(x["human"].casefold() == x["label"].casefold() for x in checked)}
     return {"pairs": pairs, "runs": runs, "items": len(rows), "all_runs": sum(len(r["cells"]) == len(columns) for r in rows),
@@ -140,7 +147,7 @@ def statistics(columns, rows):
 def series(columns, rows, base):
     """Every run's result for each item of the base run, in the base run's order."""
     own = [r for r in rows if base in r["cells"]]
-    keep = ("index", "certainty", "score", "probabilities")
+    keep = ("index", "tags", "certainty", "score", "probabilities")
     return {"columns": columns, "items": [r["number"] - 1 for r in own],
             "series": {c["id"]: [{k: r["cells"][c["id"]][k] for k in keep} if c["id"] in r["cells"] else None for r in own] for c in columns}}
 
@@ -150,7 +157,10 @@ def crosstab(columns, rows, a, b):
     table = [[0] * len(right["labels"]) for _ in left["labels"]]
     for row in rows:
         if a in row["cells"] and b in row["cells"]:
-            table[row["cells"][a]["index"]][row["cells"][b]["index"]] += 1
+            one, two = row["cells"][a], row["cells"][b]
+            for x in (one["tags"] if one["tags"] is not None else [one["index"]]):
+                for y in (two["tags"] if two["tags"] is not None else [two["index"]]):
+                    table[x][y] += 1
     return {"a": a, "b": b, "rows": left["labels"], "columns": right["labels"], "table": table}
 
 
@@ -168,7 +178,7 @@ def select(rows, show="all", search="", sort="order"):
 
 
 def page_row(row):
-    cells = {run: {k: c[k] for k in ("index", "label", "certainty", "score", "human")} for run, c in row["cells"].items()}
+    cells = {run: {k: c[k] for k in ("index", "label", "tags", "certainty", "score", "human")} for run, c in row["cells"].items()}
     return {**{k: row[k] for k in ("id", "number", "image", "audio", "clip_start", "clip_end", "peaks", "source", "agree", "spread", "wrong")}, "text": str(row["text"])[:420], "cells": cells}
 
 
@@ -210,10 +220,10 @@ def wide_table(columns, rows):
 
 def runs_table(columns, jobs):
     head = ["run", "run_id", "created_utc", "status", "items_scored", "items_total", "rubric", "rubric_id", "rubric_version", "rubric_fingerprint", "answer_type", "labels_json", "question",
-            "model", "model_key", "model_id", "model_revision", "device", "parameters_json", "source", "document_id", "modality", "chunk_unit", "chunk_size", "context_words", "examples_used", "seconds"]
+            "model", "model_key", "model_id", "model_revision", "device", "tag_cutoffs_json", "parameters_json", "source", "document_id", "modality", "chunk_unit", "chunk_size", "context_words", "examples_used", "seconds"]
     config = {j["id"]: j["config"] for j in jobs}
     body = [[f"R{i}", c["id"], time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(c["created"] or 0)), c["status"], c["done"], c["total"], c["rubric"], c["rubric_id"], c["version"], c["fingerprint"], c["mode"],
-             json.dumps(c["options"], ensure_ascii=False), config[c["id"]].get("instructions"), c["model_name"], c["model"], c["model_id"], c["model_revision"], c["device"],
+             json.dumps(c["options"], ensure_ascii=False), config[c["id"]].get("instructions"), c["model_name"], c["model"], c["model_id"], c["model_revision"], c["device"], json.dumps(c["tag_cutoffs"], ensure_ascii=False),
              json.dumps(scrub(config[c["id"]].get("provider") or {}), ensure_ascii=False), c["source"], c["document_id"], c["modality"], c["unit"], c["size"], c["context"], c["examples"], c["seconds"]]
             for i, c in enumerate(columns, 1)]
     return head, body
@@ -221,8 +231,8 @@ def runs_table(columns, jobs):
 
 def agreement_table(columns, stats):
     names = {c["id"]: f"R{i}" for i, c in enumerate(columns, 1)}
-    head = ["run_a", "run_b", "items_in_common", "same_labels", "percent_agreement", "cohens_kappa", "weighted_kappa", "score_correlation", "mean_score_difference"]
-    return head, [[names[p["a"]], names[p["b"]], p["shared"], p["comparable"], p.get("agreement"), p.get("kappa"), p.get("weighted_kappa"), p.get("correlation"), p.get("score_difference")] for p in stats["pairs"]]
+    head = ["run_a", "run_b", "items_in_common", "same_labels", "percent_agreement", "tag_overlap", "cohens_kappa", "weighted_kappa", "score_correlation", "mean_score_difference"]
+    return head, [[names[p["a"]], names[p["b"]], p["shared"], p["comparable"], p.get("agreement"), p.get("overlap"), p.get("kappa"), p.get("weighted_kappa"), p.get("correlation"), p.get("score_difference")] for p in stats["pairs"]]
 
 
 def safe_text(value):
