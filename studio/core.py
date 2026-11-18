@@ -81,6 +81,9 @@ def read_results(path):
 
 
 TRIAL_MAX = 50
+COMPARE_MAX = 6          # engines per comparison
+COMPARE_FIELDS = ("label_index", "probabilities", "certainty", "score", "fidelity", "coverage", "tokens", "cost",
+                  "error", "error_kind")
 TRIAL_ACTIVE = ("queued", "loading", "running")
 TRIAL_TEXT = 1500
 
@@ -186,6 +189,8 @@ class Studio:
         self.model_error = None
         self.trial = None
         self.trial_cancel = threading.Event()
+        self.compare = None
+        self.compare_cancel = threading.Event()
         for path in (self.root / "runs").glob("*.json"):
             try:
                 job = json.loads(path.read_text(encoding="utf-8"))
@@ -294,6 +299,8 @@ class Studio:
                 answers = self.models.score(items[index:index + step], config)
                 with self.lock:
                     for answer in answers:
+                        if answer.get("error"):
+                            raise ValueError(f"Item {index + 1}: {answer['error']} Completed items are saved.")
                         # Append one line instead of rewriting the whole run, so saving stays constant-time per item.
                         self._append_result(job, {"index": index, **answer})
                         index += 1
@@ -331,7 +338,7 @@ class Studio:
         return self.trial is not None and self.trial["status"] in TRIAL_ACTIVE
 
     def active(self):
-        return (self.model_loading or self.trial_active()
+        return (self.model_loading or self.trial_active() or self.compare_active()
                 or any(j['status'] in ('running', 'loading', 'preflight', 'queued', 'pausing') for j in self.jobs.values()))
 
     def load_model(self, key, device, parameters=None):
@@ -460,17 +467,17 @@ class Studio:
             self.executor.submit(self._run, id)
             return copy.deepcopy(job)
 
-    def start_trial(self, payload):
-        """Score a small sample of items without saving a run, and estimate the full run's duration."""
-        config, doc, chunks, model_info, _ = self._plan(payload)
-        count, sample = payload.get("count", 10), payload.get("sample", 0)
+    def _chunks(self, doc, config):
+        return media_chunks(doc) if doc.get('modality', 'text') != 'text' else chunks_for(doc, config['unit'], config['size'])
+
+    def _trial_items(self, config, doc, chunks, count, sample):
+        """A spread sample of the source, plus up to LABELS_CHECKED of your labelled items (newest first, from
+        any source) to re-score, so agreement covers all your labels. Returns (picks, labels, items)."""
         if type(count) is not int or not 1 <= count <= TRIAL_MAX:
             raise ValueError(f"Try between 1 and {TRIAL_MAX} items.")
         if type(sample) is not int or sample < 0:
             raise ValueError("Invalid sample number.")
         picks = [chunks[i] for i in trial_indices(len(chunks), count, sample)]
-        # Sampled items you've already labelled carry that label; up to LABELS_CHECKED more labelled
-        # items (newest first, from any source) are re-scored so agreement covers all your labels.
         labels = sorted(self.labels_for(config), key=lambda i: i["created"], reverse=True)
         by_item = {i["item"]: i for i in labels}
         items = [{"chunk": c, "label": by_item.get(item_key(doc["id"], c.get("start"), c.get("end"), c.get("image")))} for c in picks]
@@ -479,6 +486,55 @@ class Studio:
             chunk = {"index": None, "text": label["text"] or Path(label["image"] or "").name, "start": label["start"] or 0,
                      "end": label["end"], "image": label["image"]}
             items.append({"chunk": chunk, "label": label, "check": True})
+        return picks, labels, items
+
+    def _trial_rows(self, items, config, doc, docs):
+        """What the engine scores for each item (leave-one-out: never its own label as an example), and the row
+        shown for it. Returns (work, rows)."""
+        work, rows = [], []
+        for item in items:
+            chunk, label = item["chunk"], item["label"]
+            source = self._source(docs, label["document_id"]) if item.get("check") else doc
+            work.append({**self._item(chunk, config, source), "exclude": label["id"] if label else None})
+            rows.append({"index": chunk["index"], "chunk": trial_chunk(chunk), "check": bool(item.get("check")),
+                         "label_id": label and label["id"], "human": label and label["label"],
+                         "document_name": label["document_name"] if item.get("check") else None})
+        return work, rows
+
+    def _score_rows(self, work, rows, config, event, on_batch):
+        """Judge's two steps on a sample: the input-limit check, then batched scoring. Fills `rows` in place, calls
+        on_batch(batch indices, per-item seconds) after each batch. Returns False if stopped."""
+        limit = self._limit(config)
+        started = time.monotonic()
+        counts = self.models.count(work, config)
+        count_seconds = time.monotonic() - started
+        for row, count in zip(rows, counts):
+            row["tokens"] = count
+            if count > limit:
+                row["error"] = f"{count:,} tokens exceeds the {limit:,}-token input limit. Judge would stop here."
+                row["error_kind"] = "limit"
+        score_seconds, scored, position = 0.0, 0, 0
+        while position < len(rows):
+            if event.is_set():
+                return False
+            batch = list(range(position, min(len(rows), position + max(1, self.models.batch_size()))))
+            todo = [k for k in batch if "error" not in rows[k]]
+            if todo:
+                started = time.monotonic()
+                answers = self.models.score([work[k] for k in todo], config)
+                score_seconds += time.monotonic() - started
+                scored += len(todo)
+                for k, answer in zip(todo, answers):
+                    rows[k].update({key: value for key, value in answer.items() if key != "provider_output"})
+            position = batch[-1] + 1
+            on_batch(batch, trial_seconds_per_item(count_seconds, len(rows), score_seconds, scored))
+        return True
+
+    def start_trial(self, payload):
+        """Score a small sample of items without saving a run, and estimate the full run's duration."""
+        config, doc, chunks, model_info, _ = self._plan(payload)
+        picks, labels, items = self._trial_items(config, doc, chunks, payload.get("count", 10), payload.get("sample", 0))
+        sample = payload.get("sample", 0)
         with self.lock:
             if self.active():
                 raise ValueError("Wait for the current operation to finish.")
@@ -502,62 +558,121 @@ class Studio:
 
     def _run_trial(self, trial, items, doc, event):
         config = trial["config"]
-        docs = {doc["id"]: doc}
 
         def update(**values):
             with self.lock:
                 trial.update(values)
+
+        def on_batch(batch, per_item):
+            with self.lock:
+                trial["results"].extend(rows[k] for k in batch)
+                trial["over_limit"] += sum(rows[k].get("error_kind") == "limit" and not rows[k]["check"] for k in batch)
+                trial["message"] = f"{batch[-1] + 1} / {len(rows)}"
+                trial["batching"] = self.models.batching
+                trial["seconds_per_item"] = round(per_item, 3)
+                trial["estimate_seconds"] = round(per_item * trial["items_total"], 1)
         try:
             update(status="loading", message="Loading the model…")
             started = time.monotonic()
             self._load_for(config)
             update(status="running", message=f"0 / {len(items)}", device=self.models.device,
                    load_seconds=round(time.monotonic() - started, 2))
-            limit, work, rows = self._limit(config), [], []
-            for item in items:
-                chunk, label = item["chunk"], item["label"]
-                source = self._source(docs, label["document_id"]) if item.get("check") else doc
-                # Leave-one-out: a labelled item is never shown to the model as its own example.
-                work.append({**self._item(chunk, config, source), "exclude": label["id"] if label else None})
-                rows.append({"index": chunk["index"], "chunk": trial_chunk(chunk), "check": bool(item.get("check")),
-                             "label_id": label and label["id"], "human": label and label["label"],
-                             "document_name": label["document_name"] if item.get("check") else None})
-            # Same two steps as Judge (input-limit check, then scoring), timed for the estimate.
-            started = time.monotonic()
-            counts = self.models.count(work, config)
-            count_seconds = time.monotonic() - started
-            for row, count in zip(rows, counts):
-                row["tokens"] = count
-                if count > limit:
-                    row["error"] = f"{count:,} tokens exceeds the {limit:,}-token input limit. Judge would stop here."
-            score_seconds, scored, position = 0.0, 0, 0
-            while position < len(rows):
-                if event.is_set():
-                    update(status="cancelled", message="Trial stopped.")
-                    return
-                batch = list(range(position, min(len(rows), position + max(1, self.models.batch_size()))))
-                todo = [k for k in batch if "error" not in rows[k]]
-                if todo:
-                    started = time.monotonic()
-                    answers = self.models.score([work[k] for k in todo], config)
-                    score_seconds += time.monotonic() - started
-                    scored += len(todo)
-                    for k, answer in zip(todo, answers):
-                        rows[k].update({key: value for key, value in answer.items() if key != "provider_output"})
-                position = batch[-1] + 1
-                with self.lock:
-                    trial["results"].extend(rows[k] for k in batch)
-                    trial["over_limit"] += sum("error" in rows[k] and not rows[k]["check"] for k in batch)
-                    trial["message"] = f"{position} / {len(rows)}"
-                    trial["batching"] = self.models.batching
-                    per_item = trial_seconds_per_item(count_seconds, len(rows), score_seconds, scored)
-                    trial["seconds_per_item"] = round(per_item, 3)
-                    trial["estimate_seconds"] = round(per_item * trial["items_total"], 1)
+            work, rows = self._trial_rows(items, config, doc, {doc["id"]: doc})
+            if not self._score_rows(work, rows, config, event, on_batch):
+                update(status="cancelled", message="Trial stopped.")
+                return
             update(status="complete", message="Trial complete. Nothing was saved.")
         except WorkerStopped as exc:
             update(status="cancelled" if exc.interrupted else "error", message="Trial stopped." if exc.interrupted else str(exc))
         except Exception as exc:
             update(status="error", message=str(exc))
+
+    # --- engine comparison --------------------------------------------------------------------------
+    def compare_active(self):
+        return self.compare is not None and self.compare["status"] in TRIAL_ACTIVE
+
+    def start_compare(self, payload):
+        """Score the same sample (and your labelled items) with several engines in turn, without saving a run.
+        Agreement with your labels, certainty and speed per engine are compared in the interface."""
+        config = validate_config(payload["config"])
+        doc = self._document(payload["document_id"])
+        chunks = self._chunks(doc, config)
+        keys = payload.get("engines")
+        if not isinstance(keys, list) or len(set(map(str, keys))) != len(keys) or not 2 <= len(keys) <= COMPARE_MAX:
+            raise ValueError(f"Choose 2 to {COMPARE_MAX} different engines.")
+        providers = payload.get("providers") or {}
+        if not isinstance(providers, dict):
+            raise ValueError("Invalid engine settings.")
+        items_registry = registry(self.root / "models")
+        picks, labels, items = self._trial_items(config, doc, chunks, payload.get("count", 10), payload.get("sample", 0))
+        modality = doc.get("modality", "text")
+        engines = []
+        for key in keys:
+            info = items_registry.get(key)
+            if not info:
+                raise ValueError("Choose engines from the model library.")
+            entry = {"key": key, "name": info["name"], "adapter": info["adapter"], "network": public(info).get("network"),
+                     "status": "waiting", "error": None, "results": [], "done": 0, "load_seconds": None,
+                     "seconds_per_item": None, "estimate_seconds": None, "device": None, "batching": None, "examples_used": 0}
+            if modality not in info["modalities"]:
+                entry.update(status="error", error="This engine does not take this kind of input.")
+            elif not installed(info):
+                entry.update(status="error", error="Download this engine in the model library first.")
+            engines.append(entry)
+        with self.lock:
+            if self.active():
+                raise ValueError("Wait for the current operation to finish.")
+            compare = {"id": uuid.uuid4().hex, "status": "queued", "message": "Waiting to start…", "document_id": doc["id"],
+                       "config": config, "sample": payload.get("sample", 0), "sample_size": len(picks), "total": len(items),
+                       "items_total": len(chunks), "labeled_total": len(labels), "engines": engines, "rows": []}
+            self.compare, self.compare_cancel = compare, threading.Event()
+            self.executor.submit(self._run_compare, compare, items, doc, labels, providers, self.compare_cancel)
+            return copy.deepcopy(compare)
+
+    def _run_compare(self, compare, items, doc, labels, providers, event):
+        base, docs = compare["config"], {doc["id"]: doc}
+
+        def update(target, **values):
+            with self.lock:
+                target.update(values)
+        try:
+            _, rows = self._trial_rows(items, base, doc, docs)
+            update(compare, status="running", rows=rows)
+            runnable = [e for e in compare["engines"] if e["status"] != "error"]
+            for n, entry in enumerate(runnable, 1):
+                if event.is_set():
+                    update(compare, status="cancelled", message="Comparison stopped.")
+                    return
+                adapter = entry["adapter"]
+                config = {**base, "model": entry["key"]}
+                try:
+                    config["provider"] = validate_parameters(providers.get(entry["key"]), adapter)
+                    config["examples"] = select_examples(labels) if base["use_examples"] and adapter in EXAMPLE_ADAPTERS else []
+                    update(entry, status="loading", examples_used=len(config["examples"]))
+                    update(compare, message=f"{entry['name']}: loading ({n} of {len(runnable)})")
+                    started = time.monotonic()
+                    self._load_for(config)
+                    update(entry, status="running", load_seconds=round(time.monotonic() - started, 2), device=self.models.device)
+                    work, scored = self._trial_rows(items, config, doc, docs)
+
+                    def on_batch(batch, per_item, entry=entry, n=n):
+                        update(entry, done=batch[-1] + 1, seconds_per_item=round(per_item, 3),
+                               estimate_seconds=round(per_item * compare["items_total"], 1), batching=self.models.batching)
+                        update(compare, message=f"{entry['name']}: {batch[-1] + 1} / {len(work)} ({n} of {len(runnable)})")
+                    if not self._score_rows(work, scored, config, event, on_batch):
+                        update(compare, status="cancelled", message="Comparison stopped.")
+                        return
+                    update(entry, status="complete", results=[{k: row[k] for k in COMPARE_FIELDS if k in row} for row in scored])
+                except WorkerStopped as exc:
+                    if exc.interrupted:
+                        update(compare, status="cancelled", message="Comparison stopped.")
+                        return
+                    update(entry, status="error", error=str(exc))
+                except Exception as exc:   # one engine failing never stops the others
+                    update(entry, status="error", error=str(exc))
+            update(compare, status="complete", message="Comparison complete. Nothing was saved.")
+        except Exception as exc:
+            update(compare, status="error", message=str(exc))
 
     def setup(self, key):
         if key not in (*registry(self.root / 'models'), "docling"):
@@ -685,6 +800,19 @@ class Studio:
             info = registry(self.root / 'models').get(config["model"])
             return {"count": len(labels), "examples": len(select_examples(labels)),
                     "supported": bool(info) and info["adapter"] in EXAMPLE_ADAPTERS}
+        if method == "compare":
+            return self.start_compare(p)
+        if method == "compare_status":
+            with self.lock:
+                return copy.deepcopy(self.compare)
+        if method == "cancel_compare":
+            with self.lock:
+                if self.compare_active():
+                    self.compare_cancel.set()
+                    self.compare["message"] = "Stopping…"
+                    compare = self.compare
+                    self._stop_soon(lambda: self.compare is compare and self.compare_active())
+            return True
         if method == "cancel_trial":
             with self.lock:
                 if self.trial_active():
@@ -722,6 +850,7 @@ class Studio:
     def close(self):
         self.closed = True
         self.trial_cancel.set()
+        self.compare_cancel.set()
         if hasattr(self.models, "close"):
             self.models.close()
         for event in self.cancel.values():
