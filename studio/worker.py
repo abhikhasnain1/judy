@@ -9,6 +9,7 @@ to stderr, which the parent writes to logs/worker.log.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -37,6 +38,19 @@ class Engines:
         self.active = None
         self.engines = {}
         self.renderer = None
+        self.embedder = None
+
+    def embed(self, kind, items, query=False):
+        """Meaning vectors. A judging model is unloaded first, so the two never compete for memory."""
+        for engine in self.engines.values():
+            if engine.loaded:
+                engine.unload()
+        self.active = None
+        if self.embedder is None:
+            from .embed import Embedder
+            self.embedder = Embedder(self.root)
+        vectors = self.embedder.embed(kind, items, query)
+        return {"vectors": base64.b64encode(vectors.tobytes()).decode("ascii"), "shape": list(vectors.shape), "engine": self.describe()}
 
     def _engine(self, adapter):
         kind = {"systemone": "endpoint", "openai": "chat"}.get(adapter, "local")
@@ -59,6 +73,8 @@ class Engines:
 
     def load(self, key, preference="auto", parameters=None):
         engine = self._engine(registry(self.root)[key]["adapter"])
+        if self.embedder:
+            self.embedder.unload()
         for other in self.engines.values():
             if other is not engine and other.loaded:
                 other.unload()
@@ -78,6 +94,10 @@ class Engines:
 
     def score(self, items, config):
         results = self.active.score(items, config)
+        return {"results": results, "engine": self.describe()}
+
+    def score_many(self, items, configs):
+        results = self.active.score_many(items, configs)
         return {"results": results, "engine": self.describe()}
 
     def fields(self):
@@ -231,6 +251,17 @@ class WorkerModels:
         reply = self._call("score", items=items, config=config)
         self._remember(reply["engine"])
         return reply["results"]
+
+    def score_many(self, items, configs):
+        reply = self._call("score_many", items=items, configs=configs)
+        self._remember(reply["engine"])
+        return reply["results"]
+
+    def embed(self, kind, items, query=False):
+        import numpy as np
+        reply = self._call("embed", kind=kind, items=items, query=query)
+        self._remember(reply["engine"])
+        return np.frombuffer(base64.b64decode(reply["vectors"]), np.float32).reshape(reply["shape"])
 
     def batch_size(self):
         return self._batch_size

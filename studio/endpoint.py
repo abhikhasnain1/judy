@@ -105,6 +105,19 @@ def request_body(item, config, dialect, model=None, resolution=None):
     return body
 
 
+def merged_body(item, configs, dialect, model=None, resolution=None):
+    """One request that asks every question about this item. Tag questions are keyed q<n>_t<i>, others q<n>."""
+    body = request_body(item, configs[0], dialect, model, resolution)
+    asked = {}
+    for n, config in enumerate(configs):
+        if config["mode"] == "tags":
+            asked.update({f"q{n}_{key}": value for key, value in question(config, dialect).items()})
+        else:
+            asked[f"q{n}"] = question(config, dialect)
+    body["questions"] = asked
+    return body
+
+
 def probabilities(answer, config, dialect="systemone"):
     """Option probabilities in Judy's label order, from a score or choice answer."""
     answer = answer or {}
@@ -185,9 +198,40 @@ class SystemOneEndpoint(ItemScoring):
             return list(pool.map(lambda item: self._score_one(item, item_config(config, item)), items))
 
     def _score_one(self, item, config):
+        call = self.parameters.get("call", {})
+        data, failure = self._post(request_body(item, config, self.dialect, call.get("model") or self.info.get("model"), call.get("resolution")))
+        return failure or self._result(data.get("answers", {}), config, data.get("usage") or {})
+
+    def score_many(self, items, configs):
+        with ThreadPoolExecutor(max_workers=max(1, min(self.batch_size(), len(items) or 1))) as pool:
+            rows = list(pool.map(lambda item: self._ask_all(item, [item_config(c, item) for c in configs]), items))
+        return [[row[n] for row in rows] for n in range(len(configs))]
+
+    def _ask_all(self, item, configs):
+        call = self.parameters.get("call", {})
+        data, failure = self._post(merged_body(item, configs, self.dialect, call.get("model") or self.info.get("model"), call.get("resolution")))
+        if failure:
+            return [failure] * len(configs)
+        answers, out = data.get("answers", {}), []
+        for n, config in enumerate(configs):
+            prefix = f"q{n}_"
+            scoped = {k[len(prefix):]: v for k, v in answers.items() if k.startswith(prefix)} if config["mode"] == "tags" else {"q": answers.get(f"q{n}")}
+            out.append(self._result(scoped, config, data.get("usage") or {}, len(configs)))
+        return out
+
+    def _result(self, answers, config, usage, shared=1):
+        """One question's result. A request's cost is split evenly between the questions it carried."""
+        values = tag_probabilities(answers, config) if config["mode"] == "tags" else probabilities(answers.get("q") or {}, config, self.dialect)
+        result = {**result_from_probabilities(values, config["mode"]),
+                  "tokens": int(usage.get("input_tokens") or usage.get("total_input_tokens") or 0), "fidelity": "reported"}
+        if isinstance(usage.get("cost"), (int, float)):
+            result["cost"] = usage["cost"] / shared          # USD, where the provider reports it (OpenRouter)
+        return result
+
+    def _post(self, body):
+        """(response data, None), or (None, a per-item outcome) when the service declined this item."""
         import requests
         call = self.parameters.get("call", {})
-        body = request_body(item, config, self.dialect, call.get("model") or self.info.get("model"), call.get("resolution"))
         for attempt in range(RETRIES):
             try:
                 response = self.session.post(self.info["url"], json=body, timeout=call.get("timeout", 120))
@@ -205,20 +249,13 @@ class SystemOneEndpoint(ItemScoring):
             if response.status_code == 402:
                 raise ValueError("The System One service reports insufficient credits.")
             if response.status_code == 400 and self._safety(response):
-                return {"error": "Blocked by the service's safety filter.", "error_kind": "refused"}
+                return None, {"error": "Blocked by the service's safety filter.", "error_kind": "refused"}
             if response.status_code != 200:
                 raise ValueError(f"The System One service answered {response.status_code}: {error_detail(response)}")
             data = response.json()
-            answers = data.get("answers", {})
-            if any((a or {}).get("type") == "refusal" for a in answers.values()):
-                return {"error": "The service declined to answer for this item.", "error_kind": "refused"}
-            values = tag_probabilities(answers, config) if config["mode"] == "tags" else probabilities(answers.get("q") or {}, config, self.dialect)
-            usage = data.get("usage") or {}
-            result = {**result_from_probabilities(values, config["mode"]),
-                      "tokens": int(usage.get("input_tokens") or usage.get("total_input_tokens") or 0), "fidelity": "reported"}
-            if isinstance(usage.get("cost"), (int, float)):
-                result["cost"] = usage["cost"]          # USD, where the provider reports it (OpenRouter)
-            return result
+            if any((a or {}).get("type") == "refusal" for a in data.get("answers", {}).values()):
+                return None, {"error": "The service declined to answer for this item.", "error_kind": "refused"}
+            return data, None
 
     @staticmethod
     def _safety(response):

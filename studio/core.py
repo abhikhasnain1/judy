@@ -19,15 +19,21 @@ from .worker import WorkerModels, WorkerStopped
 
 PREFLIGHT_STEP = 256   # items per input-limit check call (pause is honoured between calls)
 STOP_GRACE = 3.0       # seconds a pause/stop may wait for the current batch before the worker is ended
-from .catalog import registry, register, installed, list_api_models, public, ADAPTERS
+from .claims import ClaimChecks
+from .catalog import registry, register, installed, list_api_models, public, ADAPTERS, EMBEDDERS
 from . import database, tags as tagging
 from .audio import import_audio
+from .batch import BatchQueue
 from .library import FileLibrary
+from .maps import SimilarityMaps
 from .media import import_images, import_video, media_chunks
 from .prompts import preview as prompt_preview, template_block, template_request, uses_examples
 from .rubrics import RubricLibrary, rubric_key, validate_content
 from .structured import preview_records, import_records
 from .provider import validate_parameters, parameter_catalog
+from .questions import QuestionSets
+from .search import Search, Tasks
+from .smart import SmartLabels
 
 DEFAULT_OPTIONS = [
     {"label": "Calm", "description": "Little uncertainty, conflict, or anticipation of consequences."},
@@ -86,6 +92,7 @@ def read_results(path):
 
 
 TRIAL_MAX = 50
+BATCH_LOCKED = ("start", "trial", "compare", "resume", "ask_start", "ask_resume", "search_start", "claims_start", "map_start", "smart_prepare", "load_model", "unload_model", "register_model")
 COMPARE_MAX = 6          # engines per comparison
 COMPARE_FIELDS = ("label_index", "probabilities", "certainty", "score", "fidelity", "coverage", "tokens", "cost",
                   "error", "error_kind")
@@ -204,6 +211,13 @@ class Studio:
         self.rubrics = RubricLibrary(self.root)
         if self.rubrics.fresh:
             self._adopt_rubrics()
+        self.sets = QuestionSets(self)
+        self.tasks = Tasks(self)
+        self.search = Search(self)
+        self.claims = ClaimChecks(self)
+        self.maps = SimilarityMaps(self)
+        self.smart = SmartLabels(self)
+        self.batches = BatchQueue(self)
 
     def _adopt_rubrics(self):
         """Upgrade existing data once: past runs become library rubrics and labels are tied to them."""
@@ -351,7 +365,7 @@ class Studio:
         return self.trial is not None and self.trial["status"] in TRIAL_ACTIVE
 
     def active(self):
-        return (self.model_loading or self.trial_active() or self.compare_active()
+        return (self.model_loading or self.trial_active() or self.compare_active() or self.tasks.active()
                 or any(j['status'] in ('running', 'loading', 'preflight', 'queued', 'pausing') for j in self.jobs.values()))
 
     def load_model(self, key, device, parameters=None):
@@ -479,23 +493,27 @@ class Studio:
 
     def start(self, payload):
         config, doc, chunks, model_info, manifest = self._plan(payload, record=True)
-        modality = doc.get('modality', 'text')
         with self.lock:
             if self.trial_active():
                 raise ValueError("Wait for the rubric trial to finish, or stop it.")
             if self.active():
                 raise ValueError("Pause the current analysis before starting another.")
-            id = uuid.uuid4().hex
-            job = {"id": id, "document_id": doc["id"], "document_name": doc["name"], "config": config,
+            job = self.new_job(config, doc, chunks, model_info, manifest)
+            self.cancel[job["id"]] = threading.Event()
+            self.executor.submit(self._run, job["id"])
+            return copy.deepcopy(job)
+
+    def new_job(self, config, doc, chunks, model_info, manifest, **extra):
+        """Record a run that is about to start."""
+        with self.lock:
+            job = {"id": uuid.uuid4().hex, "document_id": doc["id"], "document_name": doc["name"], "config": config,
                    "chunks": chunks, "results": [], "status": "queued", "message": "Waiting to start…",
                    "created": time.time(), "model_manifest": json.loads(manifest.read_text()) if manifest.exists() else public(model_info),
-                   "modality": modality, "model_name": model_info['name'],
-                   "method": "Expected rubric level, scaled to 0–100. Category charts do not imply order."}
-            self.jobs[id] = job
-            self.cancel[id] = threading.Event()
+                   "modality": doc.get('modality', 'text'), "model_name": model_info['name'],
+                   "method": "Expected rubric level, scaled to 0–100. Category charts do not imply order.", **extra}
+            self.jobs[job["id"]] = job
             self._save(job)
-            self.executor.submit(self._run, id)
-            return copy.deepcopy(job)
+            return job
 
     # --- rubric library ------------------------------------------------------------------------
     def _rubric_view(self, rubric):
@@ -598,6 +616,32 @@ class Studio:
             except (ValueError, OSError, WorkerStopped) as exc:
                 out["template_error"] = str(exc)
         return out
+
+    def examples_for(self, config):
+        return select_examples(self.labels_for(config))
+
+    def use_files(self, ids, name=None):
+        return self.library.resolve(ids, name, self._document, lambda doc: atomic_json(self.root / "documents" / (doc["id"] + ".json"), doc))
+
+    def pause_run(self, id):
+        with self.lock:
+            for run in self.sets.siblings(id):
+                if run in self.cancel and self.jobs[run]["status"] in ("queued", "loading", "running", "preflight"):
+                    self.cancel[run].set()
+                    self._update(run, status="pausing", message="Pausing…")
+                    self._stop_soon(lambda run=run: self.jobs[run]["status"] == "pausing")
+
+    def resume_run(self, id):
+        if self.jobs[id].get("set_id"):
+            return self.sets.resume(self.jobs[id]["set_id"])
+        with self.lock:
+            if self.jobs[id]["status"] not in ("paused", "error"):
+                raise ValueError("This run cannot be resumed.")
+            if self.active():
+                raise ValueError("Another analysis is still active.")
+            self.cancel[id] = threading.Event()
+            self._update(id, status="queued", message="Resuming…")
+            self.executor.submit(self._run, id)
 
     def _chunks(self, doc, config):
         return media_chunks(doc) if doc.get('modality', 'text') != 'text' else chunks_for(doc, config['unit'], config['size'])
@@ -814,7 +858,7 @@ class Studio:
             update(compare, status="error", message=str(exc))
 
     def setup(self, key):
-        if key not in (*registry(self.root / 'models'), "docling"):
+        if key not in (*registry(self.root / 'models'), *EMBEDDERS, "docling"):
             raise ValueError("Unknown model.")
         with self.lock:
             if key in self.downloads and self.downloads[key].poll() is None:
@@ -831,6 +875,10 @@ class Studio:
 
     def call(self, method, payload=None):
         p = payload or {}
+        if method in BATCH_LOCKED and self.batches.running():
+            raise ValueError("A batch is running. Pause it first.")
+        if method == "pause" and self.batches.running():
+            return self.batches.pause()
         if method == "status":
             states = {}
             for path in (self.root / 'models').glob('*-download.json'):
@@ -851,6 +899,7 @@ class Studio:
                                "detail": value.get('message') or ('Connecting to the model repository…' if code is None else tail),
                                "log": tail}
             return {"models": self.models.status(), "pdf_ready": (self.root / "models" / "docling" / "ready.json").exists(),
+                    "text_search_ready": (self.root / "models" / "bge-small" / "ready.json").exists(),
                     "downloads": states, "defaults": DEFAULT_CONFIG, "data_path": str(self.root),
                     "media_base": (self.root / 'media').resolve().as_uri() + '/', 'adapters': ADAPTERS,
                     'model_loading': self.model_loading, 'model_error': self.model_error,
@@ -895,7 +944,62 @@ class Studio:
         if method == 'group_delete':
             return self.library.delete_group(p['id'])
         if method == 'use_files':
-            return self.library.resolve(p.get('ids'), p.get('name'), self._document, lambda doc: atomic_json(self.root / "documents" / (doc["id"] + ".json"), doc))
+            return self.use_files(p.get('ids'), p.get('name'))
+        if method == 'ask_start':
+            return self.sets.start(p)
+        if method == 'ask_resume':
+            return self.sets.resume(p["id"])
+        if method == 'ask_sets':
+            return self.sets.listing()
+        if method == 'ask_view':
+            return self.sets.view(p)
+        if method == 'search_start':
+            return self.search.start(p)
+        if method == 'search_save':
+            return self.search.save(p)
+        if method == 'claims_start':
+            return self.claims.start(p)
+        if method == 'claims_list':
+            return self.claims.listing()
+        if method == 'claims_get':
+            return self.claims.get(p.get("id"))
+        if method == 'map_start':
+            return self.maps.start(p)
+        if method == 'map_keep':
+            return self.maps.keep(p)
+        if method == 'smart_runs':
+            return self.smart.runs()
+        if method == 'smart_queue':
+            return self.smart.queue(p)
+        if method == 'smart_similar':
+            return self.smart.similar(p)
+        if method == 'smart_prepare':
+            return self.smart.prepare(p)
+        if method == 'smart_label':
+            job = self.smart._job(p.get("run"))
+            saved = self.label_item({"config": job["config"], "document_id": job["document_id"], **{k: p[k] for k in ("start", "end", "image", "label", "tags") if p.get(k) is not None}})
+            return {"id": saved["id"], "progress": self.smart.progress(job)}
+        if method == 'smart_unlabel':
+            self.unlabel_item(p["id"])
+            return {"progress": self.smart.progress(self.smart._job(p.get("run")))}
+        if method == 'task_status':
+            return self.tasks.status()
+        if method == 'task_stop':
+            return self.tasks.stop()
+        if method == 'batch_plan':
+            return self.batches.plan(p)
+        if method == 'batch_start':
+            return self.batches.start(p)
+        if method == 'batch_status':
+            return self.batches.status()
+        if method == 'batches':
+            return self.batches.history()
+        if method == 'batch_pause':
+            return self.batches.pause()
+        if method == 'batch_resume':
+            return self.batches.resume(p["id"], p)
+        if method == 'batch_stop':
+            return self.batches.stop(p["id"])
         if method == 'tag_cutoffs':
             with self.lock:
                 cutoffs = tagging.clean_cutoffs(p.get("cutoffs"), self.jobs[p["id"]]["config"]["options"])
@@ -1018,23 +1122,10 @@ class Studio:
             with self.lock:
                 return [{k: j[k] for k in ("id", "document_name", "created", "status", "config")} for j in sorted(self.jobs.values(), key=lambda j: j["created"], reverse=True)]
         if method == "pause":
-            with self.lock:
-                id = p["id"]
-                if id in self.cancel and self.jobs[id]["status"] in ("queued", "loading", "running", "preflight"):
-                    self.cancel[id].set()
-                    self._update(id, status="pausing", message="Pausing…")
-                    self._stop_soon(lambda: self.jobs[id]["status"] == "pausing")
+            self.pause_run(p["id"])
             return True
         if method == "resume":
-            with self.lock:
-                id = p["id"]
-                if self.jobs[id]["status"] not in ("paused", "error"):
-                    raise ValueError("This run cannot be resumed.")
-                if self.active():
-                    raise ValueError("Another analysis is still active.")
-                self.cancel[id] = threading.Event()
-                self._update(id, status="queued", message="Resuming…")
-                self.executor.submit(self._run, id)
+            self.resume_run(p["id"])
             return True
         if method == "setup":
             return self.setup(p["key"])
@@ -1044,6 +1135,7 @@ class Studio:
         self.closed = True
         self.trial_cancel.set()
         self.compare_cancel.set()
+        self.tasks.event.set()
         if hasattr(self.models, "close"):
             self.models.close()
         for event in self.cancel.values():

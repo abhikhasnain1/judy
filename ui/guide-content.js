@@ -201,6 +201,90 @@ Images, video frames, audio clips and data records are already separate items.`}
 **Compare engines** scores the same sample with 2 to 6 engines side by side, along with up to 30 of your labelled items. Nothing is saved as a run.
 
 Use it to choose a model before a long run. To compare complete saved runs, use the [[database|Database]].`},
+{id: 'search', group: 'Judging', title: 'Search and ranking', body: `
+{{search|Search your files}} by describing what you are looking for. Every item is ranked by how closely it matches, even when it does not use your exact words.
+
+| Kind of file | How it is matched |
+| --- | --- |
+| Text and data | BGE Small compares meaning, and items containing your exact words move up. |
+| Images and video frames | SigLIP 2 compares your description with each picture. |
+| Audio | CLAP compares your description with each clip. |
+
+The first search of a file reads every item. Judy keeps what it learned on this computer, so later searches are much faster. Text search needs a one-time 134 MB download.
+
+The bar beside a result compares it with the other results. It is not a measure of accuracy.
+
+## Using the results
+**Export CSV** saves the ranking. **Keep top results as a file** adds them to your library, ready to judge with any rubric.`},
+{id: 'claims', group: 'Judging', title: 'Checking claims', body: `
+{{claims|Check claims against your files}} to see what your own documents say about a statement.
+
+For each claim, Judy finds the 8 passages closest in meaning. The model you choose then reads each passage and decides whether it supports the claim, contradicts it, or is unrelated.
+
+| Verdict | Meaning |
+| --- | --- |
+| Supported | At least one passage clearly backs the claim, and none clearly goes against it. |
+| Contradicted | At least one passage clearly goes against the claim, and none clearly backs it. |
+| Conflicting | Passages clearly point both ways. Read them side by side. |
+| Not found | No passage was clear either way. The evidence may be missing or worded very differently. |
+
+A verdict describes your files. It does not prove that a claim is true in the world, and a model can misread a passage, so check the quoted evidence before relying on it.`},
+{id: 'map', group: 'Reading results', title: 'The similarity map', body: `
+{{map|Open the similarity map}} to see a whole file at once. Each point is one item, and items with similar meaning sit close together.
+
+Judy sorts the items into up to 8 groups and names text groups after the words that set them apart. **Color by** can also show what a saved run decided, which makes it easy to spot a model treating similar items differently.
+
+Scroll to zoom, drag to move around, and choose a point to read it. **Keep** saves a group as a new file.
+
+Only closeness matters. Left, right, up and down have no meaning, and the distance between faraway groups is only a rough guide. Files over 4,000 items are thinned evenly.`},
+{id: 'smart-labelling', group: 'Your material', title: 'Smart labelling', body: `
+{{smart|Start smart labelling}} on a finished run. Judy shows the items where your judgment teaches the most: the model was unsure, models disagree, or the answer is rare.
+
+| Key | Action |
+| --- | --- |
+| 1 to 9 | Choose that label, or turn that tag on or off |
+| Enter | Accept the suggestion, or save your tags |
+| S | Skip this item |
+| Z | Undo your last label |
+
+After a label, Judy may offer very similar items that got the same answer. Nothing is labelled unless you select it.
+
+**Run again with my labels** judges the source again using your labels as examples. Compare the two runs in the [[database|Database]] to see whether it helped.
+
+Agreement on this screen is measured on the hardest items, so it will usually be lower than agreement across a whole run.`},
+{id: 'questions', group: 'Judging', title: 'Several questions', body: `
+{{ask|Ask several questions}} to answer 2 to 8 rubrics about every item in the current source, and read the answers side by side.
+
+Judy uses the model and chunk settings you have chosen in the workspace. Each question is saved as its own run, so you can open it, chart it or compare it in the [[database|Database]].
+
+## Reading the answers
+Choose a label at the top of a column to show only the items with that answer. **Least certain first** brings up the items most worth checking.
+
+## Speed
+Services that follow the System One format receive all the questions for an item in one request. Models on this computer answer one question at a time.
+
+To run many files or models at once, use [[batch|Batch runs]].`},
+{id: 'batch', group: 'Judging', title: 'Batch runs', body: `
+{{batch|Open batch runs}} to judge many combinations without watching over them. Choose files or groups, rubrics and models, and Judy runs every combination, one at a time.
+
+## Before you start
+The plan lists every run and an estimated time. Estimates come from how each model performed on earlier runs, so a model you have not used yet has no estimate.
+
+| In the plan | Meaning |
+| --- | --- |
+| Ready | This run will be judged. |
+| Already judged | A finished run has the same source, rubric wording, model, chunks and examples. Turn on **Run finished work again** to repeat it. |
+| Can't run | The model cannot handle this data or rubric, or is not downloaded. The reason is shown beside the run. |
+
+## While it runs
+If one run fails, Judy records the reason and moves on to the next. **Pause** stops after the current items and keeps them. **Resume** continues from the same place, even after closing Judy. **Stop** cancels the runs that have not finished.
+
+Other analyses wait until the batch is paused or finished.
+
+## Afterwards
+Every run is saved like any other. Open one, or choose **Compare in Database** to compare up to 8 of them.
+
+Models that use an online service ask for your agreement before anything is sent. See [[privacy|Privacy]].`},
 {id: 'workspace', group: 'Reading results', title: 'Arranging the workspace', body: `
 ## Layout
 Open **Layout** to choose 1 to 6 cards per row and a row height. A workspace can hold up to 24 cards.

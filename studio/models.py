@@ -167,6 +167,10 @@ class ItemScoring:
             results.append(self.predict(prepared, cfg))
         return results
 
+    def score_many(self, items, configs):
+        """Every question's answers for these items: one list per question, in order."""
+        return [self.score(items, config) for config in configs]
+
     def batch_size(self):
         return 1
 

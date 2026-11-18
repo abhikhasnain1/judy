@@ -38,8 +38,8 @@ def download(key, root):
     os.environ["HF_HUB_DISABLE_XET"] = "1"
     os.environ["HF_HOME"] = str(root / "download-cache")
     from huggingface_hub import HfApi, snapshot_download
-    from studio.catalog import registry
-    MODELS = registry(root)
+    from studio.catalog import EMBEDDERS, registry
+    MODELS = {**registry(root), **EMBEDDERS}
     target = root / key
     target.mkdir(parents=True, exist_ok=True)
     status_path = root / (key + '-download.json')

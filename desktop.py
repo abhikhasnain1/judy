@@ -85,6 +85,12 @@ class Bridge(QObject):
                 path.write_bytes(raw_data)
                 self.response.emit(id, json.dumps({'ok': True, 'value': str(path)}))
                 return
+            if method in ('search_export', 'claims_export'):
+                raw_data, extension = (self.service.search if method == 'search_export' else self.service.claims).export(payload)
+                path = self.export_path(payload.get('name') or 'Judy results', extension)
+                path.write_bytes(raw_data)
+                self.response.emit(id, json.dumps({'ok': True, 'value': str(path)}))
+                return
             if method in ('export_package', 'export_preview', 'media_data'):
                 from studio.exports import make_export, media_uri
                 if method == 'media_data':
