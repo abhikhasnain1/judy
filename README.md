@@ -19,6 +19,7 @@ Open **Judy / Judy.exe**. Keep the Judy and data folders inside this directory. 
 9. **Audio.** Imported audio is decoded on this computer and split into clips you can play and scrub anywhere a clip appears. Judge clips with CLAP (a separate download in Models) or a Chat API service whose model accepts audio.
 10. **Search.** Choose **Search** in the sidebar and describe what you are looking for. Text, images, video frames and audio are ranked by meaning on this computer, and the top results can be exported or kept as a new file.
 11. **Find objects.** Choose **Find objects** in the sidebar and name what to look for. Judy draws labeled boxes on images and video frames, counts them, and exports them as CSV or COCO JSON.
+    **Find in text** does the same for words: name kinds of things, such as people, places or dates, and Judy marks each one in your text and exports the list as CSV or JSON.
 12. **Check claims.** Choose **Check claims** in the sidebar to see which passages in your files support or contradict each statement.
 13. **Similarity map.** Choose **Similarity map** in the sidebar to see every item placed near the items most like it, in named groups.
 14. **Smart labelling.** Choose **Smart labelling** in the sidebar to label the items that teach a model the most, using one key per answer.

@@ -230,6 +230,18 @@ Video frames also get a timeline showing when each object appears. Select a mark
 **Keep these pictures as a file** adds the pictures showing these objects to your library. **Export CSV** and **Export COCO JSON** save the boxes at the current cutoff in pixels.
 
 A box is the model's best guess, so check a sample before relying on counts.`},
+{id: 'mentions', group: 'Judging', title: 'Finding things in text', body: `
+{{mentions|Find things in text}} by naming the kinds of things to look for, such as "person, place, date". Judy marks each one where it appears in your text and lists what it found most often.
+
+Short, general names work best. GLiNER Medium runs on this computer and needs a one-time download of about 745 MB.
+
+## Reading the results
+Each finding has a confidence score. Move the **confidence cutoff** to show more or fewer without searching again. Select a kind of thing to show or hide it, or select an entry under **Most mentioned** to read only the passages that contain it.
+
+## Using the results
+**Keep these passages as a file** adds the passages to your library, ready to judge with any rubric. **Export CSV** and **Export JSON** save what is showing at the current cutoff.
+
+A finding is the model's best guess, so check a sample before relying on counts.`},
 {id: 'claims', group: 'Judging', title: 'Checking claims', body: `
 {{claims|Check claims against your files}} to see what your own documents say about a statement.
 

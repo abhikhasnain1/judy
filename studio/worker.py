@@ -40,6 +40,7 @@ class Engines:
         self.renderer = None
         self.embedder = None
         self.detector = None
+        self.recognizer = None
 
     def _make_room(self, keep=None):
         """Only one kind of model stays in memory at a time."""
@@ -47,8 +48,8 @@ class Engines:
             if engine.loaded:
                 engine.unload()
         self.active = None
-        for helper in (self.embedder, self.detector):
-            if helper is not None and helper is not keep:
+        for helper in (self.embedder, self.detector, self.recognizer):
+            if helper is not None and helper is not keep and helper.model is not None:     # clearing memory is slow, so skip idle helpers
                 helper.unload()
 
     def detect(self, paths, names):
@@ -57,6 +58,13 @@ class Engines:
             self.detector = Detector(self.root)
         self._make_room(self.detector)
         return {"results": self.detector.detect(paths, names), "engine": self.describe()}
+
+    def mentions(self, texts, names):
+        if self.recognizer is None:
+            from .recognize import Recognizer
+            self.recognizer = Recognizer(self.root)
+        self._make_room(self.recognizer)
+        return {"results": self.recognizer.find(texts, names), "engine": self.describe()}
 
     def embed(self, kind, items, query=False):
         """Meaning vectors. A judging model is unloaded first, so the two never compete for memory."""
@@ -88,7 +96,7 @@ class Engines:
 
     def load(self, key, preference="auto", parameters=None):
         engine = self._engine(registry(self.root)[key]["adapter"])
-        for helper in (self.embedder, self.detector):
+        for helper in (self.embedder, self.detector, self.recognizer):
             if helper:
                 helper.unload()
         for other in self.engines.values():
@@ -275,6 +283,11 @@ class WorkerModels:
 
     def detect(self, paths, names):
         reply = self._call("detect", paths=paths, names=names)
+        self._remember(reply["engine"])
+        return reply["results"]
+
+    def mentions(self, texts, names):
+        reply = self._call("mentions", texts=texts, names=names)
         self._remember(reply["engine"])
         return reply["results"]
 

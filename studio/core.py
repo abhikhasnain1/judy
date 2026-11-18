@@ -20,6 +20,7 @@ from .worker import WorkerModels, WorkerStopped
 PREFLIGHT_STEP = 256   # items per input-limit check call (pause is honoured between calls)
 STOP_GRACE = 3.0       # seconds a pause/stop may wait for the current batch before the worker is ended
 from .claims import ClaimChecks
+from .mentions import MentionFinder
 from .catalog import registry, register, installed, list_api_models, public, ADAPTERS, EMBEDDERS
 from . import database, tags as tagging
 from .audio import import_audio
@@ -93,7 +94,7 @@ def read_results(path):
 
 
 TRIAL_MAX = 50
-BATCH_LOCKED = ("start", "trial", "compare", "resume", "ask_start", "ask_resume", "search_start", "claims_start", "map_start", "smart_prepare", "objects_start", "objects_resume", "load_model", "unload_model", "register_model")
+BATCH_LOCKED = ("start", "trial", "compare", "resume", "ask_start", "ask_resume", "search_start", "claims_start", "map_start", "smart_prepare", "objects_start", "objects_resume", "mentions_start", "mentions_resume", "load_model", "unload_model", "register_model")
 COMPARE_MAX = 6          # engines per comparison
 COMPARE_FIELDS = ("label_index", "probabilities", "certainty", "score", "fidelity", "coverage", "tokens", "cost",
                   "error", "error_kind")
@@ -219,6 +220,7 @@ class Studio:
         self.maps = SimilarityMaps(self)
         self.smart = SmartLabels(self)
         self.objects = ObjectFinder(self)
+        self.mentions = MentionFinder(self)
         self.batches = BatchQueue(self)
 
     def _adopt_rubrics(self):
@@ -903,6 +905,7 @@ class Studio:
             return {"models": self.models.status(), "pdf_ready": (self.root / "models" / "docling" / "ready.json").exists(),
                     "text_search_ready": (self.root / "models" / "bge-small" / "ready.json").exists(),
                     "object_finder_ready": self.objects.ready(),
+                    "text_finder_ready": self.mentions.ready(),
                     "downloads": states, "defaults": DEFAULT_CONFIG, "data_path": str(self.root),
                     "media_base": (self.root / 'media').resolve().as_uri() + '/', 'adapters': ADAPTERS,
                     'model_loading': self.model_loading, 'model_error': self.model_error,
@@ -978,6 +981,18 @@ class Studio:
             return self.objects.settings(p)
         if method == 'objects_keep':
             return self.objects.keep(p)
+        if method == 'mentions_start':
+            return self.mentions.start(p)
+        if method == 'mentions_resume':
+            return self.mentions.resume(p.get("id"))
+        if method == 'mentions_list':
+            return self.mentions.listing()
+        if method == 'mentions_get':
+            return self.mentions.get(p.get("id"))
+        if method == 'mentions_settings':
+            return self.mentions.settings(p)
+        if method == 'mentions_keep':
+            return self.mentions.keep(p)
         if method == 'map_start':
             return self.maps.start(p)
         if method == 'map_keep':

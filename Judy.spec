@@ -14,6 +14,13 @@ for package in ['gliclass', 'docling', 'docling_core', 'docling_ibm_models', 'ra
     datas += d
     binaries += b
     hiddenimports += h
+# Finding things in text. The optional server and training parts of GLiNER are left out.
+hiddenimports += collect_submodules('gliner', filter=lambda name: not name.startswith(('gliner.serve', 'gliner.training'))) + collect_submodules('google.protobuf') + ['transformers.convert_slow_tokenizer']
+datas += collect_data_files('gliner') + copy_metadata('gliner')
+d, b, h = collect_all('sentencepiece')
+datas += d
+binaries += b
+hiddenimports += h
 # Parquet export. pandas loads pyarrow by name, so it has to be listed here.
 hiddenimports += collect_submodules('pyarrow', filter=lambda name: '.tests' not in name and '.include' not in name) + ['pandas.io.parquet']
 binaries += collect_dynamic_libs('pyarrow')

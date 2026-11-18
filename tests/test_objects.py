@@ -2,6 +2,7 @@
 import csv
 import io
 import json
+import threading
 import time
 
 import pytest
@@ -17,8 +18,10 @@ class Engine:
 
     def __init__(self):
         self.seen = []
+        self.started = threading.Event()
 
     def detect(self, paths, names):
+        self.started.set()
         time.sleep(self.delay)
         self.seen += paths
         out = []
@@ -149,8 +152,7 @@ def test_stopping_after_the_last_picture_counts_as_finished(studio):
     studio.models.delay = .08
     doc = pictures(studio, 4)
     started = studio.call("objects_start", {"source": {"ids": [doc["id"]], "name": "a"}, "names": ["car"]})
-    while studio.call("task_status")["status"] == "queued":
-        time.sleep(.005)
+    assert studio.models.started.wait(5)
     studio.call("task_stop")
     settle(studio)
     assert studio.call("objects_get", {"id": started["set"]})["status"] == "complete"

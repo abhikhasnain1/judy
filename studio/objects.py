@@ -21,15 +21,15 @@ DEFAULT_CUTOFF = 0.4
 MODEL = "Grounding DINO Tiny"
 
 
-def clean_names(value):
+def clean_names(value, word="object"):
     names = list(dict.fromkeys(" ".join(str(n).split()).strip(" .,;").casefold() for n in value)) if isinstance(value, list) else []
     names = [n for n in names if n]
     if not names:
-        raise ValueError("Name at least one object to find.")
+        raise ValueError(f"Name at least one {word} to find.")
     if len(names) > NAMES_MAX:
-        raise ValueError(f"Look for up to {NAMES_MAX} objects at a time.")
+        raise ValueError(f"Look for up to {NAMES_MAX} {word}s at a time.")
     if any(len(n) > NAME_TEXT for n in names):
-        raise ValueError(f"Keep each object name under {NAME_TEXT} characters.")
+        raise ValueError(f"Keep each {word} name under {NAME_TEXT} characters.")
     return names
 
 
@@ -38,8 +38,12 @@ def shown(item, cutoff, hidden=()):
 
 
 class ObjectFinder:
+    FOLDER, MODEL_FOLDER, MISSING = "detections", "grounding-dino", "Download Grounding DINO first."
+    KIND, MODEL, WORD, CUTOFF, STEP = "objects", MODEL, "object", DEFAULT_CUTOFF, STEP
+    LOADING, PROGRESS = "Loading the detector", "Looking at picture"
+
     def __init__(self, studio):
-        self.studio, self.root = studio, Path(studio.root) / "detections"
+        self.studio, self.root = studio, Path(studio.root) / self.FOLDER
         self.root.mkdir(parents=True, exist_ok=True)
         for path in self.root.glob("*.json"):
             try:
@@ -68,25 +72,41 @@ class ObjectFinder:
 
     def _source(self, meta):
         doc = self.studio._document(meta["document_id"])
-        return doc, media_chunks(doc)
+        return doc, self._pieces(doc)
 
-    def ready(self):
-        return (Path(self.studio.root) / "models" / "grounding-dino" / "ready.json").exists()
+    def _pieces(self, doc):
+        return media_chunks(doc)
 
-    def start(self, payload):
-        names, source = clean_names(payload.get("names")), payload.get("source") or {}
-        if not self.ready():
-            raise ValueError("Download Grounding DINO first.")
-        doc = self.studio.use_files(source.get("ids"), source.get("name"))
+    def _check(self, doc):
         if doc.get("modality") not in ("images", "video"):
             raise ValueError("Objects can only be found in images and video frames.")
-        chunks = media_chunks(doc)
+
+    def _empty(self):
+        return "This file has no pictures."
+
+    def _answers(self, doc, batch, names):
+        return self.studio.models.detect([self.studio._item(c, {"context": 0}, doc)["image"] for c in batch], names)
+
+    def ready(self):
+        return (Path(self.studio.root) / "models" / self.MODEL_FOLDER / "ready.json").exists()
+
+    def start(self, payload):
+        names, source = clean_names(payload.get("names"), self.WORD), payload.get("source") or {}
+        if not self.ready():
+            raise ValueError(self.MISSING)
+        doc = self.studio.use_files(source.get("ids"), source.get("name"))
+        self._check(doc)
+        chunks = self._pieces(doc)
         if not chunks:
-            raise ValueError("This file has no pictures.")
-        meta = {"id": uuid.uuid4().hex, "created": time.time(), "document_id": doc["id"], "document_name": doc["name"], "modality": doc["modality"], "names": names, "model": MODEL,
-                "status": "running", "message": "", "total": len(chunks), "cutoff": DEFAULT_CUTOFF, "hidden": []}
-        task = self.studio.tasks.start("objects", lambda task, event, update: self._work(meta, doc, chunks, task, event, update))
-        self._save(meta)
+            raise ValueError(self._empty())
+        meta = {"id": uuid.uuid4().hex, "created": time.time(), "document_id": doc["id"], "document_name": doc["name"], "modality": doc.get("modality", "text"), "names": names, "model": self.MODEL,
+                "status": "running", "message": "", "total": len(chunks), "cutoff": self.CUTOFF, "hidden": []}
+        self._save(meta)        # before the work starts, so this can never overwrite its finished record
+        try:
+            task = self.studio.tasks.start(self.KIND, lambda task, event, update: self._work(meta, doc, chunks, task, event, update))
+        except Exception:
+            (self.root / (meta["id"] + ".json")).unlink(missing_ok=True)
+            raise
         return {**task, "set": meta["id"]}
 
     def resume(self, id):
@@ -94,25 +114,30 @@ class ObjectFinder:
         if meta["status"] == "complete":
             raise ValueError("This search has already finished.")
         doc, chunks = self._source(meta)
-        task = self.studio.tasks.start("objects", lambda task, event, update: self._work(meta, doc, chunks, task, event, update))
+        before = dict(meta)
         meta.update(status="running", message="")
         self._save(meta)
+        try:
+            task = self.studio.tasks.start(self.KIND, lambda task, event, update: self._work(meta, doc, chunks, task, event, update))
+        except Exception:
+            self._save(before)
+            raise
         return {**task, "set": id}
 
     def _work(self, meta, doc, chunks, task, event, update):
-        studio, done = self.studio, len(self._items(meta["id"]))
-        update(total=len(chunks), done=done, message="Loading the detector", set=meta["id"])
+        done = len(self._items(meta["id"]))
+        update(total=len(chunks), done=done, message=self.LOADING, set=meta["id"])
         try:
             with open(self.root / (meta["id"] + ".items.jsonl"), "a", encoding="utf-8") as stream:
-                for start in range(done, len(chunks), STEP):
+                for start in range(done, len(chunks), self.STEP):
                     if event.is_set():
                         break
-                    batch = chunks[start:start + STEP]
-                    answers = studio.models.detect([studio._item(c, {"context": 0}, doc)["image"] for c in batch], meta["names"])
+                    batch = chunks[start:start + self.STEP]
+                    answers = self._answers(doc, batch, meta["names"])
                     for at, answer in enumerate(answers, start):
                         stream.write(json.dumps({"index": at, **answer}, ensure_ascii=False) + "\n")
                     stream.flush()
-                    update(done=start + len(batch), message=f"Looking at picture {min(start + len(batch), len(chunks)):,} of {len(chunks):,}")
+                    update(done=start + len(batch), message=f"{self.PROGRESS} {min(start + len(batch), len(chunks)):,} of {len(chunks):,}")
             stopped = event.is_set() and len(self._items(meta["id"])) < len(chunks)
             meta.update(status="stopped" if stopped else "complete", message="Stopped early. Resume to continue." if stopped else "")
         except Exception as exc:

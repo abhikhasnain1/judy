@@ -1,6 +1,8 @@
 PySide6==6.12.0
 docling==2.149.0
 gliclass==0.1.22
+gliner==0.2.30
+sentencepiece==0.2.1
 transformers==5.12.1
 torch==2.9.1
 torchvision==0.24.1

@@ -85,8 +85,8 @@ class Bridge(QObject):
                 path.write_bytes(raw_data)
                 self.response.emit(id, json.dumps({'ok': True, 'value': str(path)}))
                 return
-            if method in ('search_export', 'claims_export', 'objects_export'):
-                raw_data, extension = {'search_export': self.service.search, 'claims_export': self.service.claims, 'objects_export': self.service.objects}[method].export(payload)
+            if method in ('search_export', 'claims_export', 'objects_export', 'mentions_export'):
+                raw_data, extension = {'search_export': self.service.search, 'claims_export': self.service.claims, 'objects_export': self.service.objects, 'mentions_export': self.service.mentions}[method].export(payload)
                 path = self.export_path(payload.get('name') or 'Judy results', extension)
                 path.write_bytes(raw_data)
                 self.response.emit(id, json.dumps({'ok': True, 'value': str(path)}))

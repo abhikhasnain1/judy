@@ -20,8 +20,8 @@ def retry(operation, phase, report, attempts=5):
             time.sleep(delay)
 
 
-def validate_snapshot(target):
-    if not (target / 'config.json').is_file() or not list(target.glob('*.safetensors')):
+def validate_snapshot(target, config='config.json'):
+    if not (target / config).is_file() or not list(target.glob('*.safetensors')):
         raise ValueError('The download is missing model configuration or safetensors weights. Retry the download.')
     for index in target.glob('*.safetensors.index.json'):
         for filename in set(json.loads(index.read_text())['weight_map'].values()):
@@ -75,8 +75,11 @@ def _download(key, root, target, models, api_type, snapshot_download, report):
         retry(lambda: snapshot_download(models[key]['id'], revision=info.sha, local_dir=target,
                                         allow_patterns=['*.json', '*.safetensors', '*.txt', '*.jinja', '*.model', '*.bpe', 'LICENSE', 'README.md'],
                                         ignore_patterns=['onnx/*'], max_workers=1), 'Model files', report)
+        if models[key].get('encoder'):      # the tokenizer and settings this model was built on, without that model's weights
+            retry(lambda: snapshot_download(models[key]['encoder'], local_dir=target / 'encoder', max_workers=1,
+                                            allow_patterns=['config.json', 'tokenizer_config.json', 'tokenizer.json', 'special_tokens_map.json', 'added_tokens.json', 'spm.model']), 'Tokenizer', report)
         report('Checking downloaded files…')
-        validate_snapshot(target)
+        validate_snapshot(target, models[key].get('config', 'config.json'))
         manifest = {'id': models[key]['id'], 'revision': info.sha}
     temp = target / 'ready.tmp'
     temp.write_text(json.dumps(manifest, indent=2), encoding='utf-8')

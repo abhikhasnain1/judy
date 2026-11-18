@@ -1,0 +1,22 @@
+/* Finding things in text. Shares the setup and side panel styles in objects.css. */
+.mark-layout{height:100%;box-sizing:border-box;display:grid;grid-template-columns:270px minmax(0,1fr) 260px;gap:12px;padding:12px}
+.mark-view,.mark-top{min-width:0;min-height:0;display:flex;flex-direction:column;gap:9px;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.mark-clear{flex:none}
+.mark-list{flex:1;min-height:0;display:grid;align-content:start;gap:8px;overflow-y:auto}
+.mark-passage{margin:0;padding:11px 13px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.mark-passage header{margin-bottom:5px;color:var(--muted);font-size:11px;font-weight:650;font-variant-numeric:tabular-nums}
+.mark-passage p{margin:0;font-size:14px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere}
+.mark-passage mark{padding:1px 3px;border-bottom:2px solid var(--mark);border-radius:3px;background:color-mix(in srgb,var(--mark) 22%,transparent);color:inherit;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.mark-passage mark small{margin-left:5px;color:var(--muted);font-size:10px;font-weight:700;white-space:nowrap}
+.mark-empty{margin:24px 0;text-align:center}
+.mark-more{justify-self:center}
+.mark-top h3{flex:none;margin:0;font-size:13px;font-weight:700}
+.mark-names{flex:1;min-height:0;display:grid;align-content:start;gap:1px;margin:0;padding:0;overflow-y:auto;list-style:none}
+.mark-name{width:100%;display:flex;align-items:center;gap:8px;min-height:30px;padding:0 7px;border:0;border-radius:6px;background:none;color:var(--text);font:600 12px Manrope,sans-serif;text-align:left;cursor:pointer}
+.mark-name:hover{background:var(--field)}
+.mark-name.on{background:var(--field);box-shadow:inset 0 0 0 1px var(--accent)}
+.mark-name i{flex:none;width:9px;height:9px;border-radius:3px}
+.mark-name span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mark-name small{flex:none;color:var(--muted);font-size:10.5px;font-variant-numeric:tabular-nums}
+@media (max-width:1100px){.mark-layout{grid-template-columns:240px minmax(0,1fr)}.mark-top{display:none}}
+@media (max-width:900px){.mark-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(420px,1fr);overflow:auto}.mark-layout .spot-side{max-height:300px}}
