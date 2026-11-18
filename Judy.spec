@@ -1,6 +1,6 @@
 # Build: python -m PyInstaller NarrativeStudio.spec --distpath AppBuild --workpath <scratch>
 from pathlib import Path
-from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
 
 root = Path(SPECPATH)
 datas = [(str(root / 'ui'), 'ui'), (str(root / 'vendor'), 'vendor'), (str(root / 'sample.txt'), '.')]
@@ -13,6 +13,9 @@ for package in ['gliclass', 'docling', 'docling_core', 'docling_ibm_models', 'ra
     datas += d
     binaries += b
     hiddenimports += h
+# Parquet export. pandas loads pyarrow by name, so it has to be listed here.
+hiddenimports += collect_submodules('pyarrow', filter=lambda name: '.tests' not in name and '.include' not in name) + ['pandas.io.parquet']
+binaries += collect_dynamic_libs('pyarrow')
 datas += collect_data_files('transformers', include_py_files=True)
 datas += copy_metadata('transformers')
 datas += copy_metadata('torch')

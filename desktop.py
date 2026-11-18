@@ -79,6 +79,12 @@ class Bridge(QObject):
                 QApplication.clipboard().setText(str(payload['text']))
                 self.response.emit(id, json.dumps({'ok': True, 'value': True}))
                 return
+            if method == 'db_export':
+                raw_data, extension = self.service.database_export(payload)
+                path = self.export_path(payload.get('name') or 'Judy results', extension)
+                path.write_bytes(raw_data)
+                self.response.emit(id, json.dumps({'ok': True, 'value': str(path)}))
+                return
             if method in ('export_package', 'export_preview', 'media_data'):
                 from studio.exports import make_export, media_uri
                 if method == 'media_data':

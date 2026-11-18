@@ -20,6 +20,7 @@ from .worker import WorkerModels, WorkerStopped
 PREFLIGHT_STEP = 256   # items per input-limit check call (pause is honoured between calls)
 STOP_GRACE = 3.0       # seconds a pause/stop may wait for the current batch before the worker is ended
 from .catalog import registry, register, installed, list_api_models, public, ADAPTERS
+from . import database
 from .audio import import_audio
 from .library import FileLibrary
 from .media import import_images, import_video, media_chunks
@@ -494,6 +495,41 @@ class Studio:
         return {**copy.deepcopy(rubric), "versions": versions, "runs": len(runs), "labels": labels,
                 "models": sorted({j.get("model_name") or j["config"]["model"] for j in runs})}
 
+    # --- results database ----------------------------------------------------------------------
+    def _database(self, ids):
+        """(jobs, columns, rows) for the chosen runs, in the order given."""
+        if not isinstance(ids, list) or not 1 <= len(ids) <= database.MAX_RUNS or len(set(ids)) != len(ids):
+            raise ValueError(f"Choose 1 to {database.MAX_RUNS} runs to compare.")
+        with self.lock:
+            missing = [i for i in ids if i not in self.jobs]
+            if missing:
+                raise ValueError("One of these runs no longer exists.")
+            jobs = [copy.deepcopy(self.jobs[i]) for i in ids]
+        human = {j["id"]: {i["index"]: i["label"] for i in self.run_labels(j["id"])["items"] if not i["example"]} for j in jobs}
+        return (jobs, *database.build(jobs, human))
+
+    def _first_prompt(self, job):
+        """The text the engine received for this run's first item, for the research record."""
+        items = registry(self.root / 'models')
+        info = items.get(job["config"].get("model"))
+        if not info or not job["chunks"]:
+            return ""
+        try:
+            chunk, doc = job["chunks"][0], self._document(job["document_id"])
+            target = self._item(chunk, job["config"], doc)
+            item = {"text": target["text"], "context": target["context"], "image": bool(target["image"]), "audio": bool(target.get("audio"))}
+            out = prompt_preview(info, job["config"], item, job["config"].get("examples") or [])
+            return "\n\n".join(f"--- {b['title']} ---\n" + "".join(s["text"] for s in b["segments"]) for b in out["blocks"])
+        except (ValueError, OSError, KeyError):
+            return ""
+
+    def database_export(self, p):
+        jobs, columns, rows = self._database(p.get("runs"))
+        chosen = database.select(rows, p.get("show", "all"), p.get("search", ""), p.get("sort", "order"))
+        stats = database.statistics(columns, chosen)
+        prompts = {j["id"]: self._first_prompt(j) for j in jobs} if p.get("format") == "bundle" else {}
+        return database.export(columns, chosen, jobs, stats, p.get("format"), prompts, {"name": "Judy", "format": "judy.results/v1"})
+
     def rubric_preview(self, p):
         """The exact text an engine would receive for a rubric that may still be half written."""
         config, item, sample = p.get("config") or {}, p.get("item") or {}, None
@@ -827,6 +863,18 @@ class Studio:
             return self.library.delete_group(p['id'])
         if method == 'use_files':
             return self.library.resolve(p.get('ids'), p.get('name'), self._document, lambda doc: atomic_json(self.root / "documents" / (doc["id"] + ".json"), doc))
+        if method == 'db_runs':
+            with self.lock:
+                jobs = sorted((j for j in self.jobs.values() if j.get("results")), key=lambda j: j["created"], reverse=True)
+                return {"runs": [database.describe_run(j) for j in jobs], "parquet": database.parquet_available(), "max": database.MAX_RUNS}
+        if method == 'db_compare':
+            _, columns, rows = self._database(p.get("runs"))
+            chosen = database.select(rows, p.get("show", "all"), p.get("search", ""), p.get("sort", "order"))
+            offset, limit = max(0, int(p.get("offset") or 0)), min(500, max(1, int(p.get("limit") or 100)))
+            return {"columns": columns, "total": len(chosen), "offset": offset, "rows": [database.page_row(r) for r in chosen[offset:offset + limit]], "statistics": database.statistics(columns, rows)}
+        if method == 'db_crosstab':
+            _, columns, rows = self._database(p.get("runs"))
+            return database.crosstab(columns, rows, p["a"], p["b"])
         if method == 'preview_records':
             return preview_records(p['path'], p.get('options'))
         if method == 'import_records':
