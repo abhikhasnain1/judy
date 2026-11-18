@@ -39,26 +39,63 @@ CATALOG = {
 }
 
 
+# System One-style providers: where they live, which model to use, and how their envelope differs (see endpoint.py).
+DIALECTS = {
+    'systemone': {'name': 'System One API', 'url': None, 'model': None},
+    'openrouter': {'name': 'OpenRouter System One', 'url': 'https://openrouter.ai/api/v1/systemone', 'model': None},
+    'zenmux': {'name': 'Zenmux System One', 'url': 'https://zenmux.ai/api/v1/systemone', 'model': None},
+    'gemini': {'name': 'Gemini Decisions', 'url': 'https://generativelanguage.googleapis.com/v1beta/decisions',
+               'model': 'gemini-decision-1'},
+}
+
+
+def _dialect_for(url):
+    """Known System One providers recognised by host, so a pasted URL needs no extra choice."""
+    from urllib.parse import urlsplit
+    host = (urlsplit(str(url or '')).hostname or '').lower()
+    return {'openrouter.ai': 'openrouter', 'zenmux.ai': 'zenmux',
+            'generativelanguage.googleapis.com': 'gemini'}.get(host, 'systemone')
+
+
+def endpoint_url(url, adapter, dialect):
+    """Complete a base URL: .../v1 -> .../v1/systemone, a bare host -> .../v1/systemone, chat bases -> /chat/completions."""
+    path = url.split('?', 1)[0].rstrip('/')
+    if adapter == 'openai':
+        return url if path.endswith('/chat/completions') else url.rstrip('/') + '/chat/completions'
+    if dialect == 'gemini':
+        return url if path.endswith('/decisions') else url.rstrip('/') + '/decisions'
+    if path.endswith('/systemone'):
+        return url
+    return url.rstrip('/') + ('/systemone' if path.endswith('/v1') else '/v1/systemone')
+
+
 def _register_endpoint(root, payload):
     from urllib.parse import urlsplit
     adapter = payload.get('adapter') if payload.get('adapter') in NETWORK_ADAPTERS else 'systemone'
-    url = str(payload.get('url', '')).strip()
+    dialect = (payload.get('dialect') or _dialect_for(payload.get('url'))) if adapter == 'systemone' else None
+    if adapter == 'systemone' and dialect not in DIALECTS:
+        raise ValueError('Choose a supported System One provider.')
+    preset = DIALECTS.get(dialect, {})
+    url = str(payload.get('url') or preset.get('url') or '').strip()
     parts = urlsplit(url)
     if parts.scheme not in ('http', 'https') or not parts.hostname:
         raise ValueError(f"Use a full URL such as {ADAPTERS[adapter]['example']}.")
-    suffix = '/v1/systemone' if adapter == 'systemone' else '/chat/completions'
-    if not parts.path.rstrip('/').endswith(suffix):
-        url = url.rstrip('/') + suffix
+    url = endpoint_url(url, adapter, dialect)
     key_text = str(payload.get('api_key') or '').strip()
     if len(key_text) > 4096:
         raise ValueError('That API key is too long.')
-    model = str(payload.get('model') or '').strip()[:200]
+    model = str(payload.get('model') or preset.get('model') or '').strip()[:200]
     if adapter == 'openai' and not model:
         raise ValueError('Name the model to use, such as llama3.2:1b or gpt-4.1-mini.')
-    key = 'custom-' + hashlib.sha256((adapter + url + model).encode()).hexdigest()[:16]
+    if dialect in ('openrouter', 'zenmux') and not model:
+        raise ValueError('Name the model to use, such as typesafe/jev-1.14.')
+    key = 'custom-' + hashlib.sha256((adapter + (dialect or '') + url + model).encode()).hexdigest()[:16]
+    kind = DIALECTS[dialect]['name'] if dialect else ADAPTERS[adapter]['name']
     item = {'id': '', 'name': str(payload.get('name') or model or parts.hostname)[:80], 'adapter': adapter,
-            'limit': ADAPTERS[adapter]['limit'], 'description': ADAPTERS[adapter]['name'] + ' · ' + parts.hostname,
+            'limit': ADAPTERS[adapter]['limit'], 'description': kind + ' · ' + parts.hostname,
             'download': 'Remote', 'source': 'endpoint', 'url': url, 'model': model, 'api_key': key_text}
+    if dialect:
+        item['dialect'] = dialect
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
     file = root / 'registry.json'

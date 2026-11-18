@@ -6,9 +6,20 @@
 const FAMILY_HINTS = {
   llm: 'Any language model with a chat template, scored the System One way: one pass, a probability for every option. Quality varies by model, so check it with the trial and your labels.',
 };
+// The API tab's kinds. Presets fill the URL (and the System One dialect); the backend also recognises known hosts.
 const API_KINDS = {
-  openai: {placeholder: 'http://127.0.0.1:11434/v1', hint: 'Hosted APIs, Ollama, llama.cpp server, LM Studio, vLLM. Judy reads token probabilities where the service gives them, otherwise asks several times and counts the answers.'},
-  systemone: {placeholder: 'https://host.example/v1/systemone', hint: 'A service that answers System One requests with a probability for every option.'},
+  openai: {adapter: 'openai', placeholder: 'http://127.0.0.1:11434/v1', model: 'Required · e.g. llama3.2:1b', listModels: true,
+           hint: 'Hosted APIs, Ollama, llama.cpp server, LM Studio, vLLM. Judy reads token probabilities where the service gives them, otherwise asks several times and counts the answers.',
+           presets: [{label: 'Ollama on this computer', url: 'http://127.0.0.1:11434/v1'},
+                     {label: 'llama.cpp server on this computer', url: 'http://127.0.0.1:8080/v1'}]},
+  systemone: {adapter: 'systemone', placeholder: 'https://host.example/v1/systemone', model: 'e.g. typesafe/jev-1.14',
+              hint: 'Decision models that answer System One requests (state + typed questions) with a probability for every option, such as TypeSafe Jev.',
+              presets: [{label: 'OpenRouter (Jev)', url: 'https://openrouter.ai/api/v1/systemone', dialect: 'openrouter', model: 'typesafe/jev-1.14'},
+                        {label: 'Zenmux (text only)', url: 'https://zenmux.ai/api/v1/systemone', dialect: 'zenmux', model: 'typesafe/jev-latest'},
+                        {label: 'Self-hosted', url: '', dialect: 'systemone', model: ''}]},
+  gemini: {adapter: 'systemone', dialect: 'gemini', fixedUrl: 'https://generativelanguage.googleapis.com/v1beta/decisions', model: 'gemini-decision-1',
+           hint: 'Google’s Gemini Decision 1: calibrated probabilities for every option, text and images. Needs an API key from Google AI Studio (aistudio.google.com/api-keys).',
+           presets: []},
 };
 const API_FAMILIES = ['systemone', 'openai'];   // added by URL on the API tab, not as a model family
 state.networkConsent = new Set();   // network engines the user has agreed to send items to, this session
@@ -33,12 +44,28 @@ modelSource = function (source) {
 
 function apiKindFields() {
   const kind = $('endpointKind').value, info = API_KINDS[kind];
+  state.apiDialect = info.dialect || null;
   $('endpointKindHint').textContent = info.hint;
-  $('endpointUrl').placeholder = info.placeholder;
-  $('endpointPresets').hidden = kind !== 'openai';
-  $('endpointFindModels').hidden = kind !== 'openai';
-  $('endpointModel').placeholder = kind === 'openai' ? 'Required · e.g. llama3.2:1b' : 'Optional · if the service hosts several';
-  $('adapterSupport').innerHTML = badges(state.status.adapters[kind].modalities);
+  $('endpointUrlField').hidden = !!info.fixedUrl;
+  $('endpointUrl').value = info.fixedUrl || '';
+  $('endpointUrl').placeholder = info.placeholder || '';
+  $('endpointModel').value = info.fixedUrl ? info.model : '';
+  $('endpointModel').placeholder = info.model;
+  $('endpointFindModels').hidden = !info.listModels;
+  $('endpointModelHint').textContent = '';
+  $('endpointPresets').hidden = !info.presets.length;
+  $('endpointPresets').innerHTML = info.presets.map((p, i) => `<button class="example-input" data-preset="${i}">${esc(p.label)}</button>`).join('');
+  for (const button of $('endpointPresets').querySelectorAll('[data-preset]')) {
+    button.onclick = () => {
+      const preset = info.presets[+button.dataset.preset];
+      $('endpointUrl').value = preset.url;
+      if (preset.dialect) state.apiDialect = preset.dialect;
+      if (preset.model !== undefined) $('endpointModel').value = preset.model;
+      if (info.listModels) guarded(findApiModels);
+      else (preset.url ? $('endpointKey') : $('endpointUrl')).focus();
+    };
+  }
+  $('adapterSupport').innerHTML = badges(state.status.adapters[info.adapter].modalities);
 }
 
 async function findApiModels() {
@@ -57,10 +84,15 @@ adapterFields = function () {
 };
 
 async function addEndpoint() {
-  const url = $('endpointUrl').value.trim(), adapter = $('endpointKind').value, model = $('endpointModel').value.trim();
+  const kind = $('endpointKind').value, info = API_KINDS[kind];
+  const url = $('endpointUrl').value.trim(), model = $('endpointModel').value.trim();
   if (!url) throw Error('Enter the service URL.');
-  if (adapter === 'openai' && !model) throw Error('Name the model to use, or list the service’s models.');
-  state.model = await api('register_model', {adapter, source: 'endpoint', url, api_key: $('endpointKey').value,
+  if (info.adapter === 'openai' && !model) throw Error('Name the model to use, or list the service’s models.');
+  if (kind === 'gemini' && !$('endpointKey').value.trim()) throw Error('Paste your Gemini API key from Google AI Studio.');
+  // A preset's dialect applies only while its URL is unchanged; otherwise the backend recognises the host.
+  const preset = info.presets.find(p => p.dialect === state.apiDialect);
+  const dialect = info.dialect || (preset && preset.url === url ? preset.dialect : undefined);
+  state.model = await api('register_model', {adapter: info.adapter, dialect, source: 'endpoint', url, api_key: $('endpointKey').value,
                                               model, name: $('customModelName').value});
   $('endpointKey').value = '';
   await loadStatus();
@@ -74,9 +106,6 @@ bind = function () {
   $('endpointSourceBtn').onclick = () => modelSource('endpoint');
   $('endpointKind').onchange = apiKindFields;
   $('endpointFindModels').onclick = () => guarded(findApiModels);
-  for (const preset of $('endpointPresets').querySelectorAll('[data-preset-url]')) {
-    preset.onclick = () => { $('endpointUrl').value = preset.dataset.presetUrl; guarded(findApiModels); };
-  }
   const addBase = $('addModelBtn').onclick;
   $('addModelBtn').onclick = () => (state.modelSource === 'endpoint' ? guarded(addEndpoint) : addBase());
 };

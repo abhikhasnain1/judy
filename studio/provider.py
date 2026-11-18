@@ -64,6 +64,13 @@ def validate_parameters(value, adapter=None):
         raise ValueError('rotations must contain 1–20 nonnegative integer offsets.')
     if adapter in ('knowline', 'llm') and set(result.get('call', {})) - {'batch_size'}:
         raise ValueError('For this engine, Classification takes only batch_size.')
+    if adapter == 'systemone':
+        call = result.get('call', {})
+        unknown = set(call) - {'concurrency', 'timeout', 'model', 'resolution'}
+        if unknown:
+            raise ValueError('Unknown System One setting: ' + ', '.join(sorted(unknown)))
+        if call.get('resolution', 'medium') not in ('low', 'medium', 'high', 'ultra_high'):
+            raise ValueError('resolution must be low, medium, high or ultra_high.')
     if adapter == 'openai':
         call = result.get('call', {})
         unknown = set(call) - {'concurrency', 'timeout', 'samples', 'min_coverage', 'method', 'thinking', 'extra', 'model'}
@@ -103,7 +110,7 @@ def parameter_catalog(info, live=None):
         'processor': ['min_pixels', 'max_pixels', 'size', 'do_resize', 'do_rescale', 'do_normalize', 'image_mean', 'image_std', '**processor-specific options'],
         'pipeline': ['max_classes=25', f"max_length={info['limit']}", "classification_type='single-label'", 'progress_bar=False', "label_separator='.'"] if adapter.startswith('gliclass') else ['batch_size', 'num_workers', 'binary_output'],
         'layout': ['header=False', 'header_min_questions=1', 'read_twice=True', 'twice_max_tokens=3000', 'rotations=[0]'],
-        'call': ['concurrency=4', 'timeout=120', 'model=None'] if adapter == 'systemone' else
+        'call': ['concurrency=4', 'timeout=120', 'model=None', "resolution=None  (Gemini images: low | medium | high | ultra_high)"] if adapter == 'systemone' else
                 ["method='auto'  (top-k | sampled)", 'samples=5', 'min_coverage=0.5', "thinking='off'", 'concurrency=2', 'timeout=120',
                  'extra={}  (request fields passed through)', 'model=None'] if adapter == 'openai' else
                 ['batch_size=1  (2 or more is faster; probabilities may shift by about 0.03)'] if adapter in ('knowline', 'llm') else ['threshold=0.5', 'batch_size=8', 'classification_type=None', 'rac_examples=None', 'examples=None', 'prompt=None', 'return_hierarchical=False', 'adapter_ids=None'] if adapter.startswith('gliclass') else ['hypothesis_template', 'multi_label=False', 'batch_size', 'num_workers'],
