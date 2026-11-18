@@ -9,7 +9,7 @@ import pytest
 
 from studio.core import DEFAULT_CONFIG, Studio, validate_config
 from studio.documents import assemble, chunks_for, import_document
-from studio.models import result_from_probabilities
+from studio.models import ItemScoring, result_from_probabilities
 
 
 @pytest.fixture
@@ -68,7 +68,7 @@ def test_rubric_validation():
         validate_config(config)
 
 
-class StubModels:
+class StubModels(ItemScoring):
     device = "test"
     def load(self, key):
         pass
@@ -208,9 +208,9 @@ def test_trial_indices_spread_and_distinct(total, count):
     assert trial_indices(5, 10) == [0, 1, 2, 3, 4]
 
 
-def test_trial_estimate_counts_double_prepare_and_drops_warmup():
-    assert trial_seconds_per_item([0.1] * 4, [5.0, 1.0, 1.0, 1.0]) == pytest.approx(1.2)
-    assert trial_seconds_per_item([0.1], [2.0]) == pytest.approx(2.2)
+def test_trial_estimate_adds_check_and_scoring_cost_per_item():
+    assert trial_seconds_per_item(1.0, 10, 4.0, 8) == pytest.approx(0.6)
+    assert trial_seconds_per_item(0.0, 0, 0.0, 0) == 0
 
 
 def await_trial(studio, statuses):

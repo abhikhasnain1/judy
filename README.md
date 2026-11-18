@@ -4,7 +4,7 @@ Classify, visualize, explore — a standalone, local Windows application for tex
 
 ## Launch
 
-Open **Judy / Judy.exe**. Keep the Judy and data folders inside this directory. Python, Qt, ECharts, and the font are bundled. No subscription, API key, account, or hosted service is required. Models run offline; explicit downloads require internet once.
+Open **Judy / Judy.exe**. Keep the Judy and data folders inside this directory. Python, Qt, ECharts, and the font are bundled. No subscription, API key, account, or hosted service is required. Local models run offline; explicit downloads require internet once. System One API engines are optional and send items to the service you add.
 
 ## Workflow
 
@@ -45,8 +45,18 @@ HTML bundles ECharts, fonts, card settings, ranking, and optional source images 
 | SigLIP 2 / CLIP | Images, frames | Fast image–label similarity |
 | GLiClass Vision | Text, images, frames | Optional vision classifier |
 | NLI | Text | Optional entailment classifier |
+| LLM (System One scoring) | Text | Any decoder language model with a chat template |
+| System One API | Text, images, frames | A remote `/v1/systemone` service |
 
-KnowLine, Edge, GLiClass Vision 2B, and SigLIP 2 weights and Docling PDF/OCR assets are installed. The model library shows installed/download status. Other checkpoints must match a supported family and use Transformers-compatible safetensors; GGUF and arbitrary generative/chat architectures are not supported. Custom remote Python code is disabled. Links open externally in your browser. Use short visual labels with SigLIP/CLIP. Model quality depends on the rubric and material; a model family is not a guarantee of accuracy.
+KnowLine, Edge, GLiClass Vision 2B, and SigLIP 2 weights and Docling PDF/OCR assets are installed. The model library shows installed/download status. Other checkpoints must match a supported family and use Transformers-compatible safetensors; GGUF is not supported. Custom remote Python code is disabled. Links open externally in your browser. Use short visual labels with SigLIP/CLIP. Model quality depends on the rubric and material; a model family is not a guarantee of accuracy.
+
+**System One scoring.** KnowLine and the LLM family ask each item as one System One question (the rubric as ordered levels or categories) and read the probability of every option's answer token in a single pass, so every item gets a full label distribution, not just one label. The LLM family accepts any Transformers decoder checkpoint with a chat template (`…ForCausalLM`, or a multimodal checkpoint used for its text). Reading the input twice is a trained KnowLine behaviour, so it is on for KnowLine and off by default for other models. Checked on the KnowLine weights: the LLM family with read-twice on reproduces native KnowLine scores exactly. Quality varies by model; use the trial and your labels to measure it.
+
+**System One API.** In Models, **Add a model → System One API** takes a service URL, an optional API key and an optional model name. Judy sends each item as a System One request and maps the returned option probabilities onto your labels; requests run in parallel (4 by default). Items you judge with this engine are sent to that host: model cards say so, and Judy asks once per session before the first trial or Judge. The key is stored in `data/models/registry.json` on this computer, is sent only to that service, and is never shown in the interface or written into runs or exports. Checked against the bundled KnowLine server running locally: identical scores to native KnowLine.
+
+**Model worker.** Models load and run in a separate worker process (`Judy.exe --worker`), not in the window's process. Pause and Stop finish the current batch, and end the worker if that takes more than 3 seconds; completed items stay saved and the next run starts a fresh worker. If model code crashes, the run reports it and the window stays open. The worker's log is `data/logs/worker.log`.
+
+**Batching.** Encoder families batch by default (GLiClass 16, GLiClass Vision 4, CLIP/SigLIP 32, NLI 16 on a GPU). When a model first scores, Judy scores a few items both one at a time and batched, and batches only if the results agree (probabilities within 0.02) and batching is faster; while running, two slow batches in a row halve the batch size, and that cap is remembered per model, device and settings in `data/models/batching.json`. Language models (KnowLine, LLM) score one item at a time by default so scores are exactly reproducible: measured on KnowLine, batching shifted probabilities by up to 0.03 and only batches of 2 were faster. Set *Classification → batch_size* in the model's settings to opt in. Measured end to end on an RTX 5080: GLiClass Edge 2.8× faster (same top label on 210 of 210 items), SigLIP 2 identical results.
 
 The model downloader retries interrupted metadata and file requests, retains completed downloads, and checks model files before marking them ready. Interrupted downloads offer **Retry** in the library.
 
@@ -64,7 +74,7 @@ KnowLine uses its released prompt layout and label-token scoring, BF16 on CUDA, 
 
 ## Local storage and development
 
-Back up **data** to preserve documents, media, model weights, analyses, and settings. The embedded interface blocks network requests and communicates directly through Qt WebChannel; there is no localhost server. Only the separate model downloader accesses the network. Pause/resume preserves completed items; closing the app interrupts an in-progress operation after saving completed work.
+Back up **data** to preserve documents, media, model weights, analyses, and settings. The embedded interface blocks network requests and communicates directly through Qt WebChannel; there is no localhost server. Only the separate model downloader and System One API engines (from the model worker) access the network. Pause/resume preserves completed items; closing the app interrupts an in-progress operation after saving completed work.
 
 Source: `desktop.py`, `studio/`, `ui/`, `vendor/`. Python 3.12; requirements are listed in `requirements.txt`. Run `python desktop.py`; test with `python -m pytest tests -q`; package with `Judy.spec`. See `JUDY-VALIDATION.md` for the current tested scope.
 

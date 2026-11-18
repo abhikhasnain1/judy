@@ -15,7 +15,11 @@ from pathlib import Path
 
 from .documents import assemble, chunks_for, import_document
 from .models import EXAMPLE_ADAPTERS, MODELS, ModelManager
-from .catalog import registry, register, ADAPTERS
+from .worker import WorkerModels, WorkerStopped
+
+PREFLIGHT_STEP = 256   # items per input-limit check call (pause is honoured between calls)
+STOP_GRACE = 3.0       # seconds a pause/stop may wait for the current batch before the worker is ended
+from .catalog import registry, register, installed, public, ADAPTERS
 from .media import import_images, import_video, media_chunks
 from .structured import preview_records, import_records
 from .provider import validate_parameters, parameter_catalog
@@ -128,13 +132,10 @@ def select_examples(labels, limit=EXAMPLES_MAX):
     return [{"id": i["id"], "text": i["text"][:EXAMPLE_TEXT], "label": i["label"]} for i in chosen]
 
 
-def trial_seconds_per_item(prepare_times, predict_times):
-    """Full runs prepare every item twice (input-limit check, then scoring) and predict once.
-    The first prediction is dropped when there are enough samples, since it includes warm-up."""
-    prepare = sum(prepare_times) / len(prepare_times) if prepare_times else 0
-    steady = predict_times[1:] if len(predict_times) > 2 else predict_times
-    predict = sum(steady) / len(steady) if steady else 0
-    return 2 * prepare + predict
+def trial_seconds_per_item(count_seconds, counted, score_seconds, scored):
+    """Judge does exactly what a trial does: one input-limit check pass, then batched scoring.
+    Per-item time is the measured cost of each step, so batching speed-ups show in the estimate."""
+    return (count_seconds / counted if counted else 0) + (score_seconds / scored if scored else 0)
 
 
 def validate_config(value):
@@ -176,7 +177,7 @@ class Studio:
             (self.root / d).mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="analysis")
-        self.models = ModelManager(self.root / "models")
+        self.models = WorkerModels(self.root / "models", self.app_root, self.root / "logs")
         self.jobs = {}
         self.cancel = {}
         self.downloads = {}
@@ -261,50 +262,70 @@ class Studio:
         return " ".join(doc["text"][:chunk["start"]].split()[-config["context"]:]) if config["context"] else ""
 
     def _run(self, id):
+        paused = "Paused. Completed chunks are saved."
         try:
             with self.lock:
                 job = self.jobs[id]
                 config = copy.deepcopy(job["config"])
                 chunks = job["chunks"]
                 event = self.cancel[id]
-            self._update(id, status="loading", message="Loading the local model…")
+            self._update(id, status="loading", message="Loading the model…")
             self._load_for(config)
             self._update(id, status="preflight", message="Checking every chunk against the model’s input limit…")
             doc = self._document(job["document_id"])
-            contexts = []
-            for chunk in chunks:
+            items = [self._item(chunk, config, doc) for chunk in chunks]
+            limit = self._limit(config)
+            for start in range(0, len(items), PREFLIGHT_STEP):
                 if event.is_set():
-                    self._update(id, status="paused", message="Paused. Completed chunks are saved.")
+                    self._update(id, status="paused", message=paused)
                     return
-                before = self._context(doc, chunk, config)
-                contexts.append(before)
-                prepared = self._prepare(chunk, config, before)
-                limit = self._limit(config)
-                if prepared["count"] > limit:
-                    raise ValueError(f"Item {chunk['index'] + 1} exceeds {limit:,} tokens. Reduce chunk size or the rubric. No text was truncated.")
+                for offset, count in enumerate(self.models.count(items[start:start + PREFLIGHT_STEP], config)):
+                    if count > limit:
+                        raise ValueError(f"Item {start + offset + 1} exceeds {limit:,} tokens. Reduce chunk size or the rubric. No text was truncated.")
             started = time.monotonic()
             self._update(id, status="running", message="Classifying…", device=self.models.device)
-            for index in range(len(job["results"]), len(chunks)):
+            index = len(job["results"])
+            while index < len(chunks):
                 if event.is_set():
-                    self._update(id, status="paused", message="Paused. Completed chunks are saved.")
+                    self._update(id, status="paused", message=paused)
                     return
-                answer = self.models.predict(self._prepare(chunks[index], config, contexts[index]), config)
+                # One engine call per batch; results are still saved item by item.
+                step = max(1, self.models.batch_size())
+                answers = self.models.score(items[index:index + step], config)
                 with self.lock:
-                    # Append one line instead of rewriting the whole run, so saving stays constant-time per item.
-                    self._append_result(job, {"index": index, **answer})
+                    for answer in answers:
+                        # Append one line instead of rewriting the whole run, so saving stays constant-time per item.
+                        self._append_result(job, {"index": index, **answer})
+                        index += 1
                     job["message"] = f"{len(job['results'])} / {len(chunks)}"
                     job["elapsed_seconds"] = round(time.monotonic() - started, 2)
+                    job["engine"] = {"device": self.models.device, "batching": self.models.batching}
             self._update(id, status="complete", message="Analysis complete. Saved on this computer.")
+        except WorkerStopped as exc:
+            if exc.interrupted:
+                self._update(id, status="paused", message=paused)
+            else:
+                self._update(id, status="error", message=str(exc))
         except Exception as exc:
             self._update(id, status="error", message=str(exc))
 
-    def _prepare(self, chunk, config, context):
+    def _item(self, chunk, config, doc):
+        """What an engine scores for one chunk: its text and preceding context, or its image file."""
         if chunk.get('image'):
             image = (self.root / 'media' / chunk['image']).resolve()
             if not image.is_relative_to((self.root / 'media').resolve()):
                 raise ValueError('Invalid media path.')
-            return self.models.prepare('', config, '', image=image)
-        return self.models.prepare(chunk['text'], config, context)
+            return {"text": "", "context": "", "image": str(image)}
+        return {"text": chunk["text"], "context": self._context(doc, chunk, config) if doc else "", "image": None}
+
+    def _stop_soon(self, still_stopping):
+        """Pause/stop finish the current batch; if that takes longer than STOP_GRACE, end the model worker."""
+        def check():
+            if still_stopping() and hasattr(self.models, "interrupt"):
+                self.models.interrupt()
+        timer = threading.Timer(STOP_GRACE, check)
+        timer.daemon = True
+        timer.start()
 
     def trial_active(self):
         return self.trial is not None and self.trial["status"] in TRIAL_ACTIVE
@@ -342,7 +363,7 @@ class Studio:
         chunks = media_chunks(doc) if modality != 'text' else chunks_for(doc, config['unit'], config['size'])
         model_info = items[config['model']]
         manifest = Path(model_info['path']) / 'ready.json'
-        if not manifest.exists() and model_info.get('source') != 'local':
+        if not installed(model_info):
             raise ValueError("Install the selected model in Models & setup first.")
         supported = model_info['adapter'] in EXAMPLE_ADAPTERS
         config['examples'] = select_examples(self.labels_for(config)) if config['use_examples'] and supported else []
@@ -430,7 +451,7 @@ class Studio:
             id = uuid.uuid4().hex
             job = {"id": id, "document_id": doc["id"], "document_name": doc["name"], "config": config,
                    "chunks": chunks, "results": [], "status": "queued", "message": "Waiting to start…",
-                   "created": time.time(), "model_manifest": json.loads(manifest.read_text()) if manifest.exists() else model_info,
+                   "created": time.time(), "model_manifest": json.loads(manifest.read_text()) if manifest.exists() else public(model_info),
                    "modality": modality, "model_name": model_info['name'],
                    "method": "Expected rubric level, scaled to 0–100. Category charts do not imply order."}
             self.jobs[id] = job
@@ -487,42 +508,54 @@ class Studio:
             with self.lock:
                 trial.update(values)
         try:
-            update(status="loading", message="Loading the local model…")
+            update(status="loading", message="Loading the model…")
             started = time.monotonic()
             self._load_for(config)
             update(status="running", message=f"0 / {len(items)}", device=self.models.device,
                    load_seconds=round(time.monotonic() - started, 2))
-            limit, prepare_times, predict_times = self._limit(config), [], []
-            for n, item in enumerate(items):
+            limit, work, rows = self._limit(config), [], []
+            for item in items:
+                chunk, label = item["chunk"], item["label"]
+                source = self._source(docs, label["document_id"]) if item.get("check") else doc
+                # Leave-one-out: a labelled item is never shown to the model as its own example.
+                work.append({**self._item(chunk, config, source), "exclude": label["id"] if label else None})
+                rows.append({"index": chunk["index"], "chunk": trial_chunk(chunk), "check": bool(item.get("check")),
+                             "label_id": label and label["id"], "human": label and label["label"],
+                             "document_name": label["document_name"] if item.get("check") else None})
+            # Same two steps as Judge (input-limit check, then scoring), timed for the estimate.
+            started = time.monotonic()
+            counts = self.models.count(work, config)
+            count_seconds = time.monotonic() - started
+            for row, count in zip(rows, counts):
+                row["tokens"] = count
+                if count > limit:
+                    row["error"] = f"{count:,} tokens exceeds the {limit:,}-token input limit. Judge would stop here."
+            score_seconds, scored, position = 0.0, 0, 0
+            while position < len(rows):
                 if event.is_set():
                     update(status="cancelled", message="Trial stopped.")
                     return
-                chunk, label = item["chunk"], item["label"]
-                # Leave-one-out: a labelled item is never shown to the model as its own example.
-                cfg = {**config, "examples": [e for e in config["examples"] if e["id"] != label["id"]]} if label else config
-                source = self._source(docs, label["document_id"]) if item.get("check") else doc
-                context = self._context(source, chunk, cfg) if source and not chunk.get("image") else ""
-                started = time.monotonic()
-                prepared = self._prepare(chunk, cfg, context)
-                prepare_times.append(time.monotonic() - started)
-                row = {"index": chunk["index"], "chunk": trial_chunk(chunk), "tokens": prepared["count"],
-                       "check": bool(item.get("check")), "label_id": label and label["id"], "human": label and label["label"],
-                       "document_name": label["document_name"] if item.get("check") else None}
-                if prepared["count"] > limit:
-                    row["error"] = f"{prepared['count']:,} tokens exceeds the {limit:,}-token input limit. Judge would stop here."
-                else:
+                batch = list(range(position, min(len(rows), position + max(1, self.models.batch_size()))))
+                todo = [k for k in batch if "error" not in rows[k]]
+                if todo:
                     started = time.monotonic()
-                    answer = self.models.predict(prepared, cfg)
-                    predict_times.append(time.monotonic() - started)
-                    row.update({k: v for k, v in answer.items() if k != "provider_output"})
+                    answers = self.models.score([work[k] for k in todo], config)
+                    score_seconds += time.monotonic() - started
+                    scored += len(todo)
+                    for k, answer in zip(todo, answers):
+                        rows[k].update({key: value for key, value in answer.items() if key != "provider_output"})
+                position = batch[-1] + 1
                 with self.lock:
-                    trial["results"].append(row)
-                    trial["over_limit"] += "error" in row and not row["check"]
-                    trial["message"] = f"{n + 1} / {len(items)}"
-                    per_item = trial_seconds_per_item(prepare_times, predict_times)
+                    trial["results"].extend(rows[k] for k in batch)
+                    trial["over_limit"] += sum("error" in rows[k] and not rows[k]["check"] for k in batch)
+                    trial["message"] = f"{position} / {len(rows)}"
+                    trial["batching"] = self.models.batching
+                    per_item = trial_seconds_per_item(count_seconds, len(rows), score_seconds, scored)
                     trial["seconds_per_item"] = round(per_item, 3)
                     trial["estimate_seconds"] = round(per_item * trial["items_total"], 1)
             update(status="complete", message="Trial complete. Nothing was saved.")
+        except WorkerStopped as exc:
+            update(status="cancelled" if exc.interrupted else "error", message="Trial stopped." if exc.interrupted else str(exc))
         except Exception as exc:
             update(status="error", message=str(exc))
 
@@ -566,12 +599,15 @@ class Studio:
             return {"models": self.models.status(), "pdf_ready": (self.root / "models" / "docling" / "ready.json").exists(),
                     "downloads": states, "defaults": DEFAULT_CONFIG, "data_path": str(self.root),
                     "media_base": (self.root / 'media').resolve().as_uri() + '/', 'adapters': ADAPTERS,
-                    'model_loading': self.model_loading, 'model_error': self.model_error}
+                    'model_loading': self.model_loading, 'model_error': self.model_error,
+                    'engine': {'loaded': self.models.loaded, 'device': getattr(self.models, 'device', None),
+                               'batching': getattr(self.models, 'batching', None)}}
         if method == 'load_model':
             return self.load_model(p['key'], p.get('device', 'auto'), p.get('provider'))
         if method == 'model_parameters':
             info = registry(self.root / 'models')[p['key']]
-            return parameter_catalog(info, self.models)
+            live = self.models.catalog_fields(p['key']) if hasattr(self.models, 'catalog_fields') else None
+            return parameter_catalog(info, live)
         if method == 'validate_parameters':
             info = registry(self.root / 'models')[p['key']]
             return validate_parameters(p.get('provider'), info['adapter'])
@@ -651,7 +687,9 @@ class Studio:
             with self.lock:
                 if self.trial_active():
                     self.trial_cancel.set()
-                    self.trial["message"] = "Stopping after the current item…"
+                    self.trial["message"] = "Stopping…"
+                    trial = self.trial
+                    self._stop_soon(lambda: self.trial is trial and self.trial_active())
             return True
         if method == "history":
             with self.lock:
@@ -661,7 +699,8 @@ class Studio:
                 id = p["id"]
                 if id in self.cancel and self.jobs[id]["status"] in ("queued", "loading", "running", "preflight"):
                     self.cancel[id].set()
-                    self._update(id, status="pausing", message="Pausing after the current operation…")
+                    self._update(id, status="pausing", message="Pausing…")
+                    self._stop_soon(lambda: self.jobs[id]["status"] == "pausing")
             return True
         if method == "resume":
             with self.lock:
@@ -681,6 +720,8 @@ class Studio:
     def close(self):
         self.closed = True
         self.trial_cancel.set()
+        if hasattr(self.models, "close"):
+            self.models.close()
         for event in self.cancel.values():
             event.set()
         for proc in self.downloads.values():

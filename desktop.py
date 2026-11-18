@@ -32,6 +32,11 @@ if "--download" in sys.argv:
     sys.exit(0)
 os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
                   HF_HOME=str(DATA / "models" / "download-cache"), DO_NOT_TRACK="1", TOKENIZERS_PARALLELISM="false")
+if "--worker" in sys.argv:
+    # Model worker process (see studio/worker.py). Models never load in the window's process.
+    from studio.worker import serve
+    serve(Path(sys.argv[sys.argv.index("--root") + 1]))
+    sys.exit(0)
 if "--verify" in sys.argv:
     from studio.verify import verify
     output = Path(sys.argv[sys.argv.index("--verify") + 1])

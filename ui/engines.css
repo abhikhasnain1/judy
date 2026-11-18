@@ -1,0 +1,6 @@
+/* Engine labels on model cards and the System One API form. */
+.engine-network,.engine-batching{display:inline-flex;align-items:center;gap:5px;margin-top:6px;margin-right:6px;padding:2px 8px;border-radius:999px;font-size:10px;line-height:1.6;border:1px solid var(--line);background:var(--field);color:var(--muted)}
+.engine-network{color:var(--text);border-color:color-mix(in srgb,#f0c674 45%,var(--line));background:color-mix(in srgb,#f0c674 12%,var(--field))}
+.engine-network svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.engine-privacy{margin:4px 0 12px;padding:8px 10px;border-radius:8px;font-size:10px;line-height:1.5;color:var(--text);background:color-mix(in srgb,#f0c674 12%,var(--field));border:1px solid color-mix(in srgb,#f0c674 35%,var(--line))}
+#endpointModelField label{display:block;margin-bottom:10px}

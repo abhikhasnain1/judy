@@ -16,11 +16,13 @@ GROUPS = {
     'forward': ('Model forward', 'Native model.forward keyword arguments', {'output_attentions': False}),
 }
 SURFACES = {
-    'knowline': ['load', 'tokenizer', 'processor', 'layout', 'tokenize', 'process', 'forward'],
+    'knowline': ['load', 'tokenizer', 'processor', 'layout', 'tokenize', 'process', 'call', 'forward'],
     'gliclass': ['load', 'tokenizer', 'pipeline', 'call', 'forward'],
     'gliclass_vl': ['load', 'tokenizer', 'pipeline', 'call', 'forward'],
     'clip': ['load', 'processor', 'process', 'forward'],
     'nli': ['load', 'tokenizer', 'pipeline', 'call', 'forward'],
+    'llm': ['load', 'tokenizer', 'layout', 'tokenize', 'call', 'forward'],
+    'systemone': ['call'],
 }
 MANAGED = {'local_files_only': True, 'trust_remote_code': False, 'truncation': False,
            'texts': 'Imported chunks', 'images': 'Imported images / sampled frames', 'labels': 'Your classes',
@@ -59,9 +61,11 @@ def validate_parameters(value, adapter=None):
     rotations = layout.get('rotations', [0])
     if not isinstance(rotations, list) or not 1 <= len(rotations) <= 20 or any(type(n) is not int or n < 0 for n in rotations):
         raise ValueError('rotations must contain 1–20 nonnegative integer offsets.')
-    for key in ('batch_size', 'num_workers'):
+    if adapter in ('knowline', 'llm') and set(result.get('call', {})) - {'batch_size'}:
+        raise ValueError('For this engine, Classification takes only batch_size.')
+    for key in ('batch_size', 'num_workers', 'concurrency'):
         v = result.get('call', {}).get(key)
-        if v is not None and (type(v) is not int or v < (1 if key == 'batch_size' else 0)):
+        if v is not None and (type(v) is not int or v < (0 if key == 'num_workers' else 1) or (key == 'concurrency' and v > 32)):
             raise ValueError(key+' must be a valid integer.')
     return result
 
@@ -73,7 +77,9 @@ def signature_fields(fn):
         return []
 
 
-def parameter_catalog(info, manager=None):
+def parameter_catalog(info, live=None):
+    """Parameter groups for an engine. `live` holds call signatures read from the loaded checkpoint
+    (by the model worker), replacing the static field lists where available."""
     adapter = info['adapter']
     fields = {
         'load': ['dtype', 'torch_dtype', 'attn_implementation', 'device_map', 'max_memory', 'low_cpu_mem_usage', 'quantization_config', 'use_safetensors', 'ignore_mismatched_sizes', 'variant', 'subfolder', '**model configuration overrides'],
@@ -81,16 +87,14 @@ def parameter_catalog(info, manager=None):
         'processor': ['min_pixels', 'max_pixels', 'size', 'do_resize', 'do_rescale', 'do_normalize', 'image_mean', 'image_std', '**processor-specific options'],
         'pipeline': ['max_classes=25', f"max_length={info['limit']}", "classification_type='single-label'", 'progress_bar=False', "label_separator='.'"] if adapter.startswith('gliclass') else ['batch_size', 'num_workers', 'binary_output'],
         'layout': ['header=False', 'header_min_questions=1', 'read_twice=True', 'twice_max_tokens=3000', 'rotations=[0]'],
-        'call': ['threshold=0.5', 'batch_size=8', 'classification_type=None', 'rac_examples=None', 'examples=None', 'prompt=None', 'return_hierarchical=False', 'adapter_ids=None'] if adapter.startswith('gliclass') else ['hypothesis_template', 'multi_label=False', 'batch_size', 'num_workers'],
+        'call': ['concurrency=4', 'timeout=120', 'model=None'] if adapter == 'systemone' else
+                ['batch_size=1  (2 or more is faster; probabilities may shift by about 0.03)'] if adapter in ('knowline', 'llm') else ['threshold=0.5', 'batch_size=8', 'classification_type=None', 'rac_examples=None', 'examples=None', 'prompt=None', 'return_hierarchical=False', 'adapter_ids=None'] if adapter.startswith('gliclass') else ['hypothesis_template', 'multi_label=False', 'batch_size', 'num_workers'],
         'tokenize': ['add_special_tokens=False', 'padding=False', 'max_length', 'pad_to_multiple_of'],
         'process': ['do_resize', 'size', 'resample', 'do_rescale', 'rescale_factor', 'do_normalize', 'image_mean', 'image_std', 'do_convert_rgb', 'padding', 'max_length'],
         'forward': ['output_attentions=False', 'output_hidden_states=False', 'return_dict=True', '**checkpoint-specific arguments (load the engine to inspect)'],
     }
-    if manager and manager.loaded == info['key']:
-        fields['forward'] = signature_fields(getattr(manager.model, 'model', manager.model).forward)
-        if manager.pipeline:
-            fields['call'] = signature_fields(manager.pipeline.__call__)
-        if manager.processor:
-            fields['process'] = signature_fields(manager.processor.__call__)
+    for group, values in (live or {}).items():
+        if group in fields and values:
+            fields[group] = values
     return {'adapter': adapter, 'limit': info['limit'], 'managed': MANAGED,
             'groups': [{'id': k, 'name': GROUPS[k][0], 'description': GROUPS[k][1], 'example': GROUPS[k][2], 'fields': fields[k]} for k in SURFACES[adapter]]}
