@@ -13,7 +13,10 @@ ADAPTERS = {
     'llm': {'name': 'LLM (System One scoring)', 'modalities': ['text'], 'example': 'Qwen/Qwen3-4B-Instruct-2507', 'limit': 8192},
     # A remote /v1/systemone service; it returns per-option probabilities. Sends item text (and images) to that host.
     'systemone': {'name': 'System One API', 'modalities': ['text', 'images', 'video'], 'example': 'https://host.example/v1/systemone', 'limit': 1000000},
+    # Any OpenAI-compatible chat service (hosted, Ollama, llama.cpp server, LM Studio, vLLM): token probabilities or sampling.
+    'openai': {'name': 'Chat API (OpenAI-compatible)', 'modalities': ['text', 'images', 'video'], 'example': 'http://127.0.0.1:11434/v1', 'limit': 1000000},
 }
+NETWORK_ADAPTERS = ('systemone', 'openai')
 
 SECRET_KEYS = ('api_key',)
 
@@ -21,7 +24,7 @@ SECRET_KEYS = ('api_key',)
 def public(info):
     """Registry entry without secrets, plus the host it sends data to (for network engines)."""
     out = {k: v for k, v in info.items() if k not in SECRET_KEYS}
-    if info.get('adapter') == 'systemone':
+    if info.get('adapter') in NETWORK_ADAPTERS:
         from urllib.parse import urlsplit
         out['network'] = urlsplit(info.get('url', '')).hostname or info.get('url', '')
         out['has_key'] = bool(info.get('api_key'))
@@ -38,19 +41,23 @@ CATALOG = {
 
 def _register_endpoint(root, payload):
     from urllib.parse import urlsplit
+    adapter = payload.get('adapter') if payload.get('adapter') in NETWORK_ADAPTERS else 'systemone'
     url = str(payload.get('url', '')).strip()
     parts = urlsplit(url)
     if parts.scheme not in ('http', 'https') or not parts.hostname:
-        raise ValueError('Use a full URL such as https://host.example/v1/systemone.')
-    if not parts.path.rstrip('/').endswith('/v1/systemone'):
-        url = url.rstrip('/') + '/v1/systemone'
+        raise ValueError(f"Use a full URL such as {ADAPTERS[adapter]['example']}.")
+    suffix = '/v1/systemone' if adapter == 'systemone' else '/chat/completions'
+    if not parts.path.rstrip('/').endswith(suffix):
+        url = url.rstrip('/') + suffix
     key_text = str(payload.get('api_key') or '').strip()
     if len(key_text) > 4096:
         raise ValueError('That API key is too long.')
     model = str(payload.get('model') or '').strip()[:200]
-    key = 'custom-' + hashlib.sha256(('systemone' + url + model).encode()).hexdigest()[:16]
-    item = {'id': '', 'name': str(payload.get('name') or model or parts.hostname)[:80], 'adapter': 'systemone',
-            'limit': ADAPTERS['systemone']['limit'], 'description': 'System One API · ' + parts.hostname,
+    if adapter == 'openai' and not model:
+        raise ValueError('Name the model to use, such as llama3.2:1b or gpt-4.1-mini.')
+    key = 'custom-' + hashlib.sha256((adapter + url + model).encode()).hexdigest()[:16]
+    item = {'id': '', 'name': str(payload.get('name') or model or parts.hostname)[:80], 'adapter': adapter,
+            'limit': ADAPTERS[adapter]['limit'], 'description': ADAPTERS[adapter]['name'] + ' · ' + parts.hostname,
             'download': 'Remote', 'source': 'endpoint', 'url': url, 'model': model, 'api_key': key_text}
     root = Path(root)
     root.mkdir(parents=True, exist_ok=True)
@@ -61,6 +68,26 @@ def _register_endpoint(root, payload):
     tmp.write_text(json.dumps(values, indent=2), encoding='utf-8')
     tmp.replace(file)
     return key
+
+
+def list_api_models(url, api_key=None):
+    """Model ids an OpenAI-compatible service offers (GET <base>/models), for the Add a model form."""
+    import requests
+    from urllib.parse import urlsplit
+    url = str(url or '').strip()
+    if urlsplit(url).scheme not in ('http', 'https') or not urlsplit(url).hostname:
+        raise ValueError('Enter the service URL first, such as http://127.0.0.1:11434/v1.')
+    base = url.rstrip('/').removesuffix('/chat/completions')
+    headers = {'Authorization': 'Bearer ' + api_key} if api_key else {}
+    try:
+        response = requests.get(base + '/models', headers=headers, timeout=10)
+    except requests.RequestException as exc:
+        raise ValueError(f'Could not reach {urlsplit(url).hostname}: {exc}') from exc
+    if response.status_code in (401, 403):
+        raise ValueError('The service refused the API key.')
+    if response.status_code != 200:
+        raise ValueError(f'The service did not list its models ({response.status_code}).')
+    return sorted(str(m.get('id')) for m in response.json().get('data', []) if m.get('id'))[:500]
 
 
 def installed(info):
@@ -84,8 +111,8 @@ def register(root, payload):
     if adapter not in ADAPTERS:
         raise ValueError('Choose a supported model family.')
     source = payload.get('source', 'local')
-    if adapter == 'systemone' and source != 'endpoint':
-        raise ValueError('A System One API is added by its URL.')
+    if adapter in NETWORK_ADAPTERS and source != 'endpoint':
+        raise ValueError('An API engine is added by its URL.')
     if source == 'endpoint':
         return _register_endpoint(root, payload)
     if source == 'local':

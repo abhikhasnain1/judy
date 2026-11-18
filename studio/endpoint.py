@@ -123,7 +123,7 @@ class SystemOneEndpoint(ItemScoring):
             data = response.json()
             values = probabilities(data.get("answers", {}).get("q"), config)
             return {**result_from_probabilities(values, config["mode"]),
-                    "tokens": int(data.get("usage", {}).get("input_tokens") or 0)}
+                    "tokens": int(data.get("usage", {}).get("input_tokens") or 0), "fidelity": "reported"}
 
     def catalog_fields(self):
         return {}

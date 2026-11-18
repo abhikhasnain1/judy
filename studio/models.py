@@ -14,7 +14,7 @@ MODELS = CATALOG
 
 # Adapters that can take user-labelled examples: KnowLine reads them in its instructions,
 # GLiClass through its native few-shot `examples`. NLI and CLIP/SigLIP use labels only for agreement.
-EXAMPLE_ADAPTERS = ('knowline', 'llm', 'gliclass', 'gliclass_vl', 'systemone')
+EXAMPLE_ADAPTERS = ('knowline', 'llm', 'gliclass', 'gliclass_vl', 'systemone', 'openai')
 
 
 def usable_examples(config):
@@ -33,7 +33,9 @@ def knowline_examples(examples):
 # Every engine scores *items*: {"text", "context", "image" (absolute path or None), "exclude" (a label id
 # that must not be used as an example for this item, for leave-one-out agreement)}.
 #   count(items, config) -> token count per item (for the up-front input-limit check)
-#   score(items, config) -> one result per item (probabilities, label_index, certainty, score, tokens, ...)
+#   score(items, config) -> one result per item (probabilities, label_index, certainty, score, tokens, fidelity, ...)
+# fidelity: 'exact' (label-token probabilities from local weights), 'reported' (a System One service's
+# probabilities), 'top-k' (an API's top token probabilities), 'sampled' (share of N constrained answers).
 # ItemScoring implements both one item at a time on top of prepare()/predict(); engines may batch.
 
 def item_config(config, item):
@@ -326,7 +328,7 @@ class ModelManager(ItemScoring):
                 finally:
                     pre.remove()
                     post.remove()
-        result = {**result_from_probabilities(values, config['mode']), 'tokens': prepared['count']}
+        result = {**result_from_probabilities(values, config['mode']), 'tokens': prepared['count'], 'fidelity': 'exact'}
         if raw_values is not None:
             result['provider_scores'] = raw_values
         if provider_output is not None:
@@ -519,7 +521,7 @@ class ModelManager(ItemScoring):
                 values, extras = self._pipeline_batch(prepared, forward)
         results = []
         for p, v, extra in zip(prepared, values, extras):
-            results.append({**result_from_probabilities(v, config['mode']), 'tokens': p['count'], **extra})
+            results.append({**result_from_probabilities(v, config['mode']), 'tokens': p['count'], 'fidelity': 'exact', **extra})
         return results
 
     def _pipeline_batch(self, prepared, forward):

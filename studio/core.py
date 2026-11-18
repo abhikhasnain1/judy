@@ -19,7 +19,7 @@ from .worker import WorkerModels, WorkerStopped
 
 PREFLIGHT_STEP = 256   # items per input-limit check call (pause is honoured between calls)
 STOP_GRACE = 3.0       # seconds a pause/stop may wait for the current batch before the worker is ended
-from .catalog import registry, register, installed, public, ADAPTERS
+from .catalog import registry, register, installed, list_api_models, public, ADAPTERS
 from .media import import_images, import_video, media_chunks
 from .structured import preview_records, import_records
 from .provider import validate_parameters, parameter_catalog
@@ -616,6 +616,8 @@ class Studio:
                 raise ValueError('Wait for the current operation to finish.')
             self.models.unload()
             return True
+        if method == 'list_api_models':
+            return list_api_models(p.get('url'), p.get('api_key'))
         if method == 'register_model':
             if self.active():
                 raise ValueError('Wait for the current operation to finish.')

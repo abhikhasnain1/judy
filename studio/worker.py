@@ -38,11 +38,14 @@ class Engines:
         self.engines = {}
 
     def _engine(self, adapter):
-        kind = "endpoint" if adapter == "systemone" else "local"
+        kind = {"systemone": "endpoint", "openai": "chat"}.get(adapter, "local")
         if kind not in self.engines:
             if kind == "endpoint":
                 from .endpoint import SystemOneEndpoint
                 self.engines[kind] = SystemOneEndpoint(self.root)
+            elif kind == "chat":
+                from .chat import ChatAPIEngine
+                self.engines[kind] = ChatAPIEngine(self.root)
             else:
                 from .models import ModelManager
                 self.engines[kind] = ModelManager(self.root)

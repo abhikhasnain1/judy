@@ -73,7 +73,8 @@ function trialSummary(t) {
   if (t.status === 'error') return t.message;
   if (t.status === 'cancelled') return `Stopped after ${scored} of ${t.total} items.`;
   if (t.seconds_per_item == null) return `Checked ${scored} items.`;
-  const parts = [`${t.model_name} · ${t.sample_size ?? t.total} of ${t.items_total.toLocaleString()} items · ${t.seconds_per_item.toFixed(2)} s per item${t.device ? ' on ' + t.device.toUpperCase() : ''}`];
+  const where = !t.device ? '' : t.device.startsWith('remote') ? ' via ' + t.device.replace(/^remote · /, '') : ' on ' + t.device.toUpperCase();
+  const parts = [`${t.model_name} · ${t.sample_size ?? t.total} of ${t.items_total.toLocaleString()} items · ${t.seconds_per_item.toFixed(2)} s per item${where}`];
   parts.push(`Judging all ${t.items_total.toLocaleString()} items takes about ${formatDuration(t.estimate_seconds)}.`);
   return parts.join('. ');
 }

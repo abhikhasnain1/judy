@@ -23,6 +23,7 @@ SURFACES = {
     'nli': ['load', 'tokenizer', 'pipeline', 'call', 'forward'],
     'llm': ['load', 'tokenizer', 'layout', 'tokenize', 'call', 'forward'],
     'systemone': ['call'],
+    'openai': ['call'],
 }
 MANAGED = {'local_files_only': True, 'trust_remote_code': False, 'truncation': False,
            'texts': 'Imported chunks', 'images': 'Imported images / sampled frames', 'labels': 'Your classes',
@@ -63,6 +64,21 @@ def validate_parameters(value, adapter=None):
         raise ValueError('rotations must contain 1–20 nonnegative integer offsets.')
     if adapter in ('knowline', 'llm') and set(result.get('call', {})) - {'batch_size'}:
         raise ValueError('For this engine, Classification takes only batch_size.')
+    if adapter == 'openai':
+        call = result.get('call', {})
+        unknown = set(call) - {'concurrency', 'timeout', 'samples', 'min_coverage', 'method', 'thinking', 'extra', 'model'}
+        if unknown:
+            raise ValueError('Unknown chat API setting: ' + ', '.join(sorted(unknown)))
+        if call.get('method', 'auto') not in ('auto', 'top-k', 'sampled'):
+            raise ValueError('method must be auto, top-k or sampled.')
+        if call.get('thinking', 'off') not in ('off', 'default'):
+            raise ValueError('thinking must be off or default.')
+        if 'samples' in call and (type(call['samples']) is not int or not 1 <= call['samples'] <= 50):
+            raise ValueError('samples must be 1-50.')
+        if 'min_coverage' in call and (not isinstance(call['min_coverage'], (int, float)) or not 0 <= call['min_coverage'] <= 1):
+            raise ValueError('min_coverage must be between 0 and 1.')
+        if 'extra' in call and not isinstance(call['extra'], dict):
+            raise ValueError('extra must be a JSON object of request fields.')
     for key in ('batch_size', 'num_workers', 'concurrency'):
         v = result.get('call', {}).get(key)
         if v is not None and (type(v) is not int or v < (0 if key == 'num_workers' else 1) or (key == 'concurrency' and v > 32)):
@@ -88,6 +104,8 @@ def parameter_catalog(info, live=None):
         'pipeline': ['max_classes=25', f"max_length={info['limit']}", "classification_type='single-label'", 'progress_bar=False', "label_separator='.'"] if adapter.startswith('gliclass') else ['batch_size', 'num_workers', 'binary_output'],
         'layout': ['header=False', 'header_min_questions=1', 'read_twice=True', 'twice_max_tokens=3000', 'rotations=[0]'],
         'call': ['concurrency=4', 'timeout=120', 'model=None'] if adapter == 'systemone' else
+                ["method='auto'  (top-k | sampled)", 'samples=5', 'min_coverage=0.5', "thinking='off'", 'concurrency=2', 'timeout=120',
+                 'extra={}  (request fields passed through)', 'model=None'] if adapter == 'openai' else
                 ['batch_size=1  (2 or more is faster; probabilities may shift by about 0.03)'] if adapter in ('knowline', 'llm') else ['threshold=0.5', 'batch_size=8', 'classification_type=None', 'rac_examples=None', 'examples=None', 'prompt=None', 'return_hierarchical=False', 'adapter_ids=None'] if adapter.startswith('gliclass') else ['hypothesis_template', 'multi_label=False', 'batch_size', 'num_workers'],
         'tokenize': ['add_special_tokens=False', 'padding=False', 'max_length', 'pad_to_multiple_of'],
         'process': ['do_resize', 'size', 'resample', 'do_rescale', 'rescale_factor', 'do_normalize', 'image_mean', 'image_std', 'do_convert_rgb', 'padding', 'max_length'],

@@ -4,7 +4,7 @@ Classify, visualize, explore — a standalone, local Windows application for tex
 
 ## Launch
 
-Open **Judy / Judy.exe**. Keep the Judy and data folders inside this directory. Python, Qt, ECharts, and the font are bundled. No subscription, API key, account, or hosted service is required. Local models run offline; explicit downloads require internet once. System One API engines are optional and send items to the service you add.
+Open **Judy / Judy.exe**. Keep the Judy and data folders inside this directory. Python, Qt, ECharts, and the font are bundled. No subscription, API key, account, or hosted service is required. Local models run offline; explicit downloads require internet once. API engines are optional and send items to the service you add.
 
 ## Workflow
 
@@ -47,12 +47,20 @@ HTML bundles ECharts, fonts, card settings, ranking, and optional source images 
 | NLI | Text | Optional entailment classifier |
 | LLM (System One scoring) | Text | Any decoder language model with a chat template |
 | System One API | Text, images, frames | A remote `/v1/systemone` service |
+| Chat API (OpenAI-compatible) | Text, images, frames | Hosted APIs, Ollama, llama.cpp server, LM Studio, vLLM |
 
 KnowLine, Edge, GLiClass Vision 2B, and SigLIP 2 weights and Docling PDF/OCR assets are installed. The model library shows installed/download status. Other checkpoints must match a supported family and use Transformers-compatible safetensors; GGUF is not supported. Custom remote Python code is disabled. Links open externally in your browser. Use short visual labels with SigLIP/CLIP. Model quality depends on the rubric and material; a model family is not a guarantee of accuracy.
 
 **System One scoring.** KnowLine and the LLM family ask each item as one System One question (the rubric as ordered levels or categories) and read the probability of every option's answer token in a single pass, so every item gets a full label distribution, not just one label. The LLM family accepts any Transformers decoder checkpoint with a chat template (`…ForCausalLM`, or a multimodal checkpoint used for its text). Reading the input twice is a trained KnowLine behaviour, so it is on for KnowLine and off by default for other models. Checked on the KnowLine weights: the LLM family with read-twice on reproduces native KnowLine scores exactly. Quality varies by model; use the trial and your labels to measure it.
 
-**System One API.** In Models, **Add a model → System One API** takes a service URL, an optional API key and an optional model name. Judy sends each item as a System One request and maps the returned option probabilities onto your labels; requests run in parallel (4 by default). Items you judge with this engine are sent to that host: model cards say so, and Judy asks once per session before the first trial or Judge. The key is stored in `data/models/registry.json` on this computer, is sent only to that service, and is never shown in the interface or written into runs or exports. Checked against the bundled KnowLine server running locally: identical scores to native KnowLine.
+**API engines.** In Models, **Add a model → API** adds a network engine by URL. Both kinds below send the items you judge to that service: model cards say so, and Judy asks once per session before the first trial or Judge. Keys are stored in `data/models/registry.json` on this computer, sent only to that service, and never shown in the interface or written into runs or exports.
+
+**Chat API (OpenAI-compatible).** Any `/chat/completions` service: hosted APIs, or local runtimes such as Ollama (`http://127.0.0.1:11434/v1`) and llama.cpp's `llama-server` (`http://127.0.0.1:8080/v1`); **List models** fills in what the service offers. The rubric is asked with lettered options, and on loading Judy probes the service to choose the best method it supports:
+- *Token probabilities* (`top-k`): the probability of each option letter as the first answer token, from the service's top 20 alternatives, renormalised over the letters. Where it measurably helps, the request ends with an assistant turn `Answer:` that the model continues; reasoning is turned off with `reasoning_effort: none` where accepted. Each item records its *coverage*, the share of first-token probability that landed on option letters.
+- *Sampled*: the question is asked N times (5 by default), constrained to a valid letter with a JSON schema where supported, and the distribution is the share of answers. Used when the service gives no token probabilities, or for any item whose coverage is below 50%.
+Every result records how it was scored (`fidelity`: exact, reported, top-k or sampled), and the trial and Items table say so. Settings (*Classification*): `method` (auto, top-k, sampled), `samples`, `min_coverage`, `thinking`, `concurrency` (2), `timeout`, and `extra` request fields passed through. Checked with Ollama 0.40 (llama3.2 1B, Qwen 3.5 4B with reasoning off: 99.8–99.9% coverage) and llama.cpp b12110 serving the same llama3.2 GGUF (same top label on 8 of 8 items as Ollama, within 0.07).
+
+**System One API.** The *System One service* kind takes a service URL, an optional API key and an optional model name. Judy sends each item as a System One request and maps the returned option probabilities onto your labels; requests run in parallel (4 by default). Checked against the bundled KnowLine server running locally: identical scores to native KnowLine.
 
 **Model worker.** Models load and run in a separate worker process (`Judy.exe --worker`), not in the window's process. Pause and Stop finish the current batch, and end the worker if that takes more than 3 seconds; completed items stay saved and the next run starts a fresh worker. If model code crashes, the run reports it and the window stays open. The worker's log is `data/logs/worker.log`.
 
@@ -74,7 +82,7 @@ KnowLine uses its released prompt layout and label-token scoring, BF16 on CUDA, 
 
 ## Local storage and development
 
-Back up **data** to preserve documents, media, model weights, analyses, and settings. The embedded interface blocks network requests and communicates directly through Qt WebChannel; there is no localhost server. Only the separate model downloader and System One API engines (from the model worker) access the network. Pause/resume preserves completed items; closing the app interrupts an in-progress operation after saving completed work.
+Back up **data** to preserve documents, media, model weights, analyses, and settings. The embedded interface blocks network requests and communicates directly through Qt WebChannel; there is no localhost server. Only the separate model downloader and API engines (from the model worker) access the network. Pause/resume preserves completed items; closing the app interrupts an in-progress operation after saving completed work.
 
 Source: `desktop.py`, `studio/`, `ui/`, `vendor/`. Python 3.12; requirements are listed in `requirements.txt`. Run `python desktop.py`; test with `python -m pytest tests -q`; package with `Judy.spec`. See `JUDY-VALIDATION.md` for the current tested scope.
 

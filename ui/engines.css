@@ -4,3 +4,6 @@
 .engine-network svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .engine-privacy{margin:4px 0 12px;padding:8px 10px;border-radius:8px;font-size:10px;line-height:1.5;color:var(--text);background:color-mix(in srgb,#f0c674 12%,var(--field));border:1px solid color-mix(in srgb,#f0c674 35%,var(--line))}
 #endpointModelField label{display:block;margin-bottom:10px}
+.endpoint-presets{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}
+.endpoint-presets[hidden]{display:none}
+#endpointModelHint{overflow-wrap:anywhere}
