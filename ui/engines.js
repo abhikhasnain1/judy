@@ -23,6 +23,7 @@ const API_KINDS = {
 };
 const API_FAMILIES = ['systemone', 'openai'];   // added by URL on the API tab, not as a model family
 state.networkConsent = new Set();   // network engines the user has agreed to send items to, this session
+state.exampleConsent = new Map();   // for each of those engines, the labelled examples the user was told about
 
 const modelInfo = key => state.status?.models.find(m => m.key === key);
 
@@ -152,23 +153,34 @@ renderModels = function () {
 };
 
 // --- Consent before sending items to a network engine ---------------------------------------------
-function networkConsent(count) {
+// Labelled examples travel with every request, and can come from other sources than the one being judged.
+async function exampleDisclosure(anyEngine = false) {
+  const c = config();
+  if (!c.use_examples) return {text: '', key: ''};
+  const s = await api('labels_summary', {config: c});
+  if (!s.examples || !(anyEngine || s.supported)) return {text: '', key: ''};
+  return {key: s.example_ids.join(','),
+          text: `\n\nEach request also includes the text of ${s.examples === 1 ? 'one of your labelled items as an example' : s.examples + ' of your labelled items as examples'}, from: ${s.example_sources.join(', ')}.`};
+}
+async function networkConsent(count) {
   const m = modelInfo(state.model);
-  if (!m?.network || state.networkConsent.has(m.key)) return true;
-  const ok = confirm(`${m.name} is a network engine.\n\nJudy will send ${count} to ${m.network} to be scored. ` +
+  if (!m?.network) return true;
+  const examples = await exampleDisclosure();
+  if (state.networkConsent.has(m.key) && state.exampleConsent.get(m.key) === examples.key) return true;
+  const ok = confirm(`${m.name} is a network engine.\n\nJudy will send ${count} to ${m.network} to be scored.${examples.text}\n\n` +
                      'Your API key is sent only to that service.\n\nContinue?');
-  if (ok) state.networkConsent.add(m.key);
+  if (ok) { state.networkConsent.add(m.key); state.exampleConsent.set(m.key, examples.key); }
   return ok;
 }
 
 const engineGenerateBase = generate;
 generate = async function () {
-  if (!networkConsent('the text of every item (and images, if any)')) return;
+  if (!await networkConsent('the text of every item (and images, if any)')) return;
   return engineGenerateBase();
 };
 const engineTrialBase = startTrial;
 startTrial = async function (sample = 0) {
-  if (!networkConsent(`a sample of ${$('trialCount').value} items and up to 30 of your labelled items`)) return;
+  if (!await networkConsent(`a sample of ${$('trialCount').value} items and up to 30 of your labelled items`)) return;
   return engineTrialBase(sample);
 };
 

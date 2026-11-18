@@ -36,9 +36,10 @@ async function runCompare(sample = 0) {
   const keys = pickedEngines();
   if (keys.length < 2 || keys.length > 6) throw Error('Pick 2 to 6 engines.');
   const hosts = [...new Set(keys.map(k => modelInfo(k)?.network).filter(Boolean))];
-  const fresh = hosts.filter(h => !keys.some(k => modelInfo(k)?.network === h && state.networkConsent.has(k)));
-  if (fresh.length && !confirm(`Comparing sends a sample of ${$('compareCount').value} items and up to 30 of your labelled items to ${fresh.join(', ')}.\n\nContinue?`)) return;
-  keys.filter(k => modelInfo(k)?.network).forEach(k => state.networkConsent.add(k));
+  const examples = hosts.length ? await exampleDisclosure(true) : {text: '', key: ''};
+  const fresh = hosts.filter(h => !keys.some(k => modelInfo(k)?.network === h && state.networkConsent.has(k) && state.exampleConsent.get(k) === examples.key));
+  if (fresh.length && !confirm(`Comparing sends a sample of ${$('compareCount').value} items and up to 30 of your labelled items to ${fresh.join(', ')}.${examples.text}\n\nContinue?`)) return;
+  keys.filter(k => modelInfo(k)?.network).forEach(k => { state.networkConsent.add(k); state.exampleConsent.set(k, examples.key); });
   state.settings.compareEngines = keys;
   guarded(() => api('settings', {value: state.settings}));
   const providers = Object.fromEntries(keys.map(k => [k, state.settings.modelParameters?.[k] || null]));

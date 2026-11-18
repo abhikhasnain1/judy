@@ -369,7 +369,7 @@ def test_judge_uses_examples_only_when_asked(tmp_path):
     assert guided["config"]["examples"] == [{"id": label["id"], "text": "One.", "label": "Calm"}]
     await_status(studio, guided["id"], {"complete"})
     summary = studio.call("labels_summary", {"config": DEFAULT_CONFIG})
-    assert summary == {"count": 1, "examples": 1, "supported": True}
+    assert {k: summary[k] for k in ("count", "examples", "supported")} == {"count": 1, "examples": 1, "supported": True}
     studio.close()
 
 

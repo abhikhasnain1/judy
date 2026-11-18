@@ -36,6 +36,7 @@ class Engines:
         self.root = Path(root)
         self.active = None
         self.engines = {}
+        self.renderer = None
 
     def _engine(self, adapter):
         kind = {"systemone": "endpoint", "openai": "chat"}.get(adapter, "local")
@@ -81,6 +82,12 @@ class Engines:
 
     def fields(self):
         return self.active.catalog_fields() if self.active else {}
+
+    def render_prompt(self, key, plain, marked, parameters=None):
+        if self.renderer is None:
+            from .models import TemplateRenderer
+            self.renderer = TemplateRenderer(self.root)
+        return self.renderer.render(key, plain, marked, parameters)
 
 
 def opt_out_of_power_throttling():
@@ -230,6 +237,12 @@ class WorkerModels:
 
     def catalog_fields(self, key):
         return self._call("fields") if self.loaded == key else None
+
+    def render_prompt(self, key, plain, marked, parameters=None):
+        """A language model's final prompt. Skipped rather than queued while the worker is busy scoring."""
+        if self.lock.locked():
+            raise ValueError("The model process is busy.")
+        return self._call("render_prompt", key=key, plain=plain, marked=marked, parameters=parameters)
 
     def status(self):
         return [{**public(info), "installed": installed(info), "loaded": self.loaded == key}

@@ -21,6 +21,8 @@ PREFLIGHT_STEP = 256   # items per input-limit check call (pause is honoured bet
 STOP_GRACE = 3.0       # seconds a pause/stop may wait for the current batch before the worker is ended
 from .catalog import registry, register, installed, list_api_models, public, ADAPTERS
 from .media import import_images, import_video, media_chunks
+from .prompts import preview as prompt_preview, template_block, template_request, uses_examples
+from .rubrics import RubricLibrary, rubric_key, validate_content
 from .structured import preview_records, import_records
 from .provider import validate_parameters, parameter_catalog
 
@@ -104,15 +106,12 @@ def trial_chunk(chunk):
             "start": chunk.get("start"), "end": chunk.get("end")}
 
 
-# User labels ("this item is X") live in labels.json. They belong to a rubric's label set, so they
-# survive rewording the instructions or re-chunking, and drop out if the labels themselves change.
+# User labels ("this item is X") live in labels.json. They belong to one saved rubric and its label set, so they
+# survive rewording the question or re-chunking, drop out if the labels themselves change, and are never shared with
+# a different rubric that happens to use the same label names.
 LABELS_CHECKED = 30     # labelled items re-scored in each trial to measure agreement
 EXAMPLES_MAX = 8        # labelled items sent to the model as examples
 EXAMPLE_TEXT = 600      # characters per example
-
-
-def rubric_key(config):
-    return json.dumps([config["mode"], [o["label"].casefold() for o in config["options"]]])
 
 
 def item_key(document_id, start=None, end=None, image=None):
@@ -145,23 +144,7 @@ def validate_config(value):
     c = copy.deepcopy(value)
     if not isinstance(c.get('model'), str) or not c['model']:
         raise ValueError("Select a supported local model.")
-    if c.get("mode") not in ("ordinal", "categories"):
-        raise ValueError("Select ordered levels or categories.")
-    if not isinstance(c.get("options"), list) or not 2 <= len(c["options"]) <= 20:
-        raise ValueError("Use between 2 and 20 options.")
-    names = []
-    for o in c["options"]:
-        if not isinstance(o, dict):
-            raise ValueError("Each option needs a label and description.")
-        o["label"] = str(o.get("label", "")).strip()
-        o["description"] = str(o.get("description", "")).strip()
-        if not o["label"] or len(o["label"]) > 80 or len(o["description"]) > 1000:
-            raise ValueError("Each option needs a label (up to 80 characters) and a description up to 1,000 characters.")
-        names.append(o["label"].casefold())
-    if len(set(names)) != len(names):
-        raise ValueError("Option labels must be unique.")
-    if not str(c.get("instructions", "")).strip() or len(c["instructions"]) > 8000:
-        raise ValueError("Describe what to track, in up to 8,000 characters.")
+    validate_content(c)
     if not str(c.get("name", "")).strip() or len(c["name"]) > 120:
         raise ValueError("Give the track a name up to 120 characters.")
     if type(c.get("context", 0)) is not int or not 0 <= c.get("context", 0) <= 1000:
@@ -169,6 +152,9 @@ def validate_config(value):
     c["provider"] = validate_parameters(c.get("provider"))
     c["use_examples"] = c.get("use_examples") is True
     c.pop("examples", None)  # attached server-side from saved labels, never taken from the request
+    c.pop("rubric_version", None), c.pop("rubric_fingerprint", None)   # recorded server-side from the library
+    if not isinstance(c.get("rubric_id"), str):
+        c.pop("rubric_id", None)
     return c
 
 
@@ -209,6 +195,23 @@ class Studio:
                 self.jobs[job["id"]] = job
             except (ValueError, KeyError, TypeError):
                 continue
+        self.preview_chunks = (None, [])
+        self.rubrics = RubricLibrary(self.root)
+        if self.rubrics.fresh:
+            self._adopt_rubrics()
+
+    def _adopt_rubrics(self):
+        """Upgrade existing data once: past runs become library rubrics and labels are tied to them."""
+        path = self.root / "labels.json"
+        labels = self._labels()
+        if path.exists():
+            (self.root / "labels.before-rubrics.json").write_bytes(path.read_bytes())
+        jobs = list(self.jobs.values())
+        self.rubrics.adopt(jobs, labels, DEFAULT_CONFIG)
+        for job in jobs:
+            self._save(job)
+        if path.exists():
+            self._save_labels(labels)
 
     def _document(self, id):
         if not isinstance(id, str) or not all(c in "0123456789abcdef" for c in id) or len(id) != 32:
@@ -357,8 +360,9 @@ class Studio:
         self.executor.submit(work)
         return True
 
-    def _plan(self, payload):
-        """Validate a run request and return (config, document, chunks, model info, manifest path)."""
+    def _plan(self, payload, record=False):
+        """Validate a run request and return (config, document, chunks, model info, manifest path). `record` adds a
+        rubric that is not in the library yet; trials only look it up, because they save nothing."""
         config = validate_config(payload["config"])
         doc = self._document(payload["document_id"])
         items = registry(self.root / 'models')
@@ -373,6 +377,7 @@ class Studio:
         if not installed(model_info):
             raise ValueError("Install the selected model in Models & setup first.")
         supported = model_info['adapter'] in EXAMPLE_ADAPTERS
+        config.update(self.rubrics.ensure(config) if record else self.rubrics.stamp(config))
         config['examples'] = select_examples(self.labels_for(config)) if config['use_examples'] and supported else []
         return config, doc, chunks, model_info, manifest
 
@@ -385,14 +390,16 @@ class Studio:
         atomic_json(self.root / "labels.json", {"version": 1, "items": items})
 
     def labels_for(self, config):
-        key = rubric_key(config)
+        key, found = rubric_key(config), self.rubrics.find(config)
+        owner = found[0]["id"] if found else None
         with self.lock:
-            return [i for i in self._labels() if i["rubric"] == key]
+            return [i for i in self._labels() if i["rubric"] == key and i.get("rubric_id") in (None, owner)]
 
     def label_item(self, p):
         """Record the correct label for an item: a new item ({document_id, start, end} or {image}),
         or an existing label by id. Text is taken from the document, not the request."""
         config = validate_config(p["config"])
+        owner = self.rubrics.ensure(config)["rubric_id"]
         names = {o["label"].casefold(): o["label"] for o in config["options"]}
         label = names.get(str(p.get("label", "")).casefold())
         if not label:
@@ -417,12 +424,12 @@ class Studio:
                     text = doc["text"][start:end]
                 key = item_key(doc["id"], start, end, image)
                 rubric = rubric_key(config)
-                item = next((i for i in items if i["item"] == key and i["rubric"] == rubric), None)
+                item = next((i for i in items if i["item"] == key and i["rubric"] == rubric and i.get("rubric_id") in (None, owner)), None)
                 if not item:
-                    item = {"id": uuid.uuid4().hex, "item": key, "rubric": rubric, "document_id": doc["id"],
+                    item = {"id": uuid.uuid4().hex, "item": key, "rubric": rubric, "rubric_id": owner, "document_id": doc["id"],
                             "document_name": doc["name"], "text": text, "start": start, "end": end, "image": image}
                     items.append(item)
-            item.update(label=label, created=time.time())
+            item.update(label=label, created=time.time(), rubric_id=item.get("rubric_id") or owner)
             self._save_labels(items)
             return copy.deepcopy(item)
 
@@ -448,7 +455,7 @@ class Studio:
         return True
 
     def start(self, payload):
-        config, doc, chunks, model_info, manifest = self._plan(payload)
+        config, doc, chunks, model_info, manifest = self._plan(payload, record=True)
         modality = doc.get('modality', 'text')
         with self.lock:
             if self.trial_active():
@@ -466,6 +473,54 @@ class Studio:
             self._save(job)
             self.executor.submit(self._run, id)
             return copy.deepcopy(job)
+
+    # --- rubric library ------------------------------------------------------------------------
+    def _rubric_view(self, rubric):
+        """A library entry with what it has been used for."""
+        with self.lock:
+            runs = [j for j in self.jobs.values() if j["config"].get("rubric_id") == rubric["id"]]
+            labels = sum(i.get("rubric_id") == rubric["id"] for i in self._labels())
+        versions = [{**v, "runs": sum(j["config"].get("rubric_version") == v["version"] for j in runs)} for v in rubric["versions"]]
+        return {**copy.deepcopy(rubric), "versions": versions, "runs": len(runs), "labels": labels,
+                "models": sorted({j.get("model_name") or j["config"]["model"] for j in runs})}
+
+    def rubric_preview(self, p):
+        """The exact text an engine would receive for a rubric that may still be half written."""
+        config, item, sample = p.get("config") or {}, p.get("item") or {}, None
+        if p.get("document_id"):
+            doc = self._document(p["document_id"])
+            settings = {"unit": config.get("unit", "paragraphs"), "size": config.get("size", 1), "context": config.get("context", 0)}
+            key = (doc["id"], settings["unit"], settings["size"])
+            if self.preview_chunks[0] != key:
+                self.preview_chunks = (key, self._chunks(doc, settings))
+            chunks = self.preview_chunks[1]
+            if chunks:
+                index = max(0, min(int(p.get("index") or 0), len(chunks) - 1))
+                target = self._item(chunks[index], settings, doc)
+                item = {"text": target["text"], "context": target["context"], "image": bool(target["image"])}
+                sample = {"index": index, "total": len(chunks), "name": doc["name"]}
+        items = registry(self.root / 'models')
+        model = config.get("model") if config.get("model") in items else next(iter(items))
+        info = items[model]
+        options = config.get("options") if isinstance(config.get("options"), list) else []
+        options = [{"label": str(o.get("label") or ""), "description": str(o.get("description") or "")} for o in options if isinstance(o, dict)]
+        scoped = {"rubric_id": config.get("rubric_id"), "mode": config.get("mode"), "instructions": str(config.get("instructions") or ""), "options": options}
+        labels = self.labels_for(scoped)
+        wanted = config.get("use_examples") is not False and uses_examples(info["adapter"], bool(item.get("image")))
+        chosen = select_examples(labels) if wanted else []
+        out = prompt_preview(info, config, item, chosen)
+        by_id = {i["id"]: i for i in labels}
+        out.update(sample=sample, engine={**public(info), "key": model}, examples=[{**e, "document_name": by_id[e["id"]].get("document_name")} for e in chosen],
+                   labels_total=len(labels), labels_without_text=sum(not i.get("text") for i in labels), use_examples=config.get("use_examples") is not False)
+        idle = not (self.active() or self.trial_active() or self.compare_active())
+        if p.get("render") and info["adapter"] in ("knowline", "llm") and not item.get("image") and installed(info) and idle and hasattr(self.models, "render_prompt"):
+            try:
+                request = template_request(config, item, chosen)
+                rendered = self.models.render_prompt(model, request["plain"], request["marked"], config.get("provider") or None)
+                out.update(blocks=[template_block(rendered)], exact=True, tokens=rendered["tokens"], read_twice=rendered["read_twice"])
+            except (ValueError, OSError, WorkerStopped) as exc:
+                out["template_error"] = str(exc)
+        return out
 
     def _chunks(self, doc, config):
         return media_chunks(doc) if doc.get('modality', 'text') != 'text' else chunks_for(doc, config['unit'], config['size'])
@@ -798,8 +853,22 @@ class Studio:
             config = validate_config(p["config"])
             labels = self.labels_for(config)
             info = registry(self.root / 'models').get(config["model"])
-            return {"count": len(labels), "examples": len(select_examples(labels)),
-                    "supported": bool(info) and info["adapter"] in EXAMPLE_ADAPTERS}
+            chosen = {e["id"] for e in select_examples(labels)}
+            return {"count": len(labels), "examples": len(chosen), "supported": bool(info) and info["adapter"] in EXAMPLE_ADAPTERS,
+                    "example_ids": sorted(chosen), "example_sources": sorted({i.get("document_name") or "Unknown source" for i in labels if i["id"] in chosen})}
+        if method == "rubrics":
+            return [self._rubric_view(r) for r in sorted(self.rubrics.items, key=lambda r: r["updated"], reverse=True) if not r.get("archived")]
+        if method == "rubric_save":
+            return self._rubric_view(self.rubrics.save(p))
+        if method == "rubric_duplicate":
+            return self._rubric_view(self.rubrics.duplicate(p["id"]))
+        if method == "rubric_remove":
+            return self.rubrics.remove(p["id"])
+        if method == "rubric_resolve":
+            found = self.rubrics.find(p["config"])
+            return found and {"id": found[0]["id"], "name": found[0]["name"], "version": found[1] and found[1]["version"], "archived": found[0].get("archived")}
+        if method == "rubric_preview":
+            return self.rubric_preview(p)
         if method == "compare":
             return self.start_compare(p)
         if method == "compare_status":
