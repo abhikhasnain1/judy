@@ -8,7 +8,7 @@ binaries = []
 hiddenimports = ['download_models', 'PySide6.QtMultimedia', 'scipy.signal', 'accelerate', 'pysbd', 'charset_normalizer', 'transformers.models.qwen3_5',
                  'transformers.models.deberta_v2', 'transformers.models.rt_detr', 'transformers.models.rt_detr_v2',
                  'transformers.models.auto.modeling_auto', 'transformers.models.auto.tokenization_auto',
-                 'sklearn.decomposition', 'sklearn.manifold', 'sklearn.cluster', 'sklearn.feature_extraction.text']
+                 'transformers.models.grounding_dino', 'sklearn.decomposition', 'sklearn.manifold', 'sklearn.cluster', 'sklearn.feature_extraction.text']
 for package in ['gliclass', 'docling', 'docling_core', 'docling_ibm_models', 'rapidocr', 'onnxruntime']:
     d, b, h = collect_all(package)
     datas += d

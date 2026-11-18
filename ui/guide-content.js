@@ -216,6 +216,20 @@ The bar beside a result compares it with the other results. It is not a measure 
 
 ## Using the results
 **Export CSV** saves the ranking. **Keep top results as a file** adds them to your library, ready to judge with any rubric.`},
+{id: 'objects', group: 'Judging', title: 'Finding objects', body: `
+{{objects|Find objects in pictures}} by naming what to look for, such as "person, red car, dog". Judy draws a labeled box around each one in your images or video frames.
+
+Simple, concrete names work best. Grounding DINO Tiny runs on this computer and needs a one-time download of about 690 MB.
+
+## Reading the results
+Choose an object in the list to show or hide it. **Confidence cutoff** sets how sure the model must be before a box appears. Lower finds more but makes more mistakes. Changing it is immediate, because every box is already saved.
+
+Video frames also get a timeline showing when each object appears. Select a mark to jump to that frame.
+
+## Using the results
+**Keep these pictures as a file** adds the pictures showing these objects to your library. **Export CSV** and **Export COCO JSON** save the boxes at the current cutoff in pixels.
+
+A box is the model's best guess, so check a sample before relying on counts.`},
 {id: 'claims', group: 'Judging', title: 'Checking claims', body: `
 {{claims|Check claims against your files}} to see what your own documents say about a statement.
 

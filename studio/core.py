@@ -26,6 +26,7 @@ from .audio import import_audio
 from .batch import BatchQueue
 from .library import FileLibrary
 from .maps import SimilarityMaps
+from .objects import ObjectFinder
 from .media import import_images, import_video, media_chunks
 from .prompts import preview as prompt_preview, template_block, template_request, uses_examples
 from .rubrics import RubricLibrary, rubric_key, validate_content
@@ -92,7 +93,7 @@ def read_results(path):
 
 
 TRIAL_MAX = 50
-BATCH_LOCKED = ("start", "trial", "compare", "resume", "ask_start", "ask_resume", "search_start", "claims_start", "map_start", "smart_prepare", "load_model", "unload_model", "register_model")
+BATCH_LOCKED = ("start", "trial", "compare", "resume", "ask_start", "ask_resume", "search_start", "claims_start", "map_start", "smart_prepare", "objects_start", "objects_resume", "load_model", "unload_model", "register_model")
 COMPARE_MAX = 6          # engines per comparison
 COMPARE_FIELDS = ("label_index", "probabilities", "certainty", "score", "fidelity", "coverage", "tokens", "cost",
                   "error", "error_kind")
@@ -217,6 +218,7 @@ class Studio:
         self.claims = ClaimChecks(self)
         self.maps = SimilarityMaps(self)
         self.smart = SmartLabels(self)
+        self.objects = ObjectFinder(self)
         self.batches = BatchQueue(self)
 
     def _adopt_rubrics(self):
@@ -900,6 +902,7 @@ class Studio:
                                "log": tail}
             return {"models": self.models.status(), "pdf_ready": (self.root / "models" / "docling" / "ready.json").exists(),
                     "text_search_ready": (self.root / "models" / "bge-small" / "ready.json").exists(),
+                    "object_finder_ready": self.objects.ready(),
                     "downloads": states, "defaults": DEFAULT_CONFIG, "data_path": str(self.root),
                     "media_base": (self.root / 'media').resolve().as_uri() + '/', 'adapters': ADAPTERS,
                     'model_loading': self.model_loading, 'model_error': self.model_error,
@@ -963,6 +966,18 @@ class Studio:
             return self.claims.listing()
         if method == 'claims_get':
             return self.claims.get(p.get("id"))
+        if method == 'objects_start':
+            return self.objects.start(p)
+        if method == 'objects_resume':
+            return self.objects.resume(p.get("id"))
+        if method == 'objects_list':
+            return self.objects.listing()
+        if method == 'objects_get':
+            return self.objects.get(p.get("id"))
+        if method == 'objects_settings':
+            return self.objects.settings(p)
+        if method == 'objects_keep':
+            return self.objects.keep(p)
         if method == 'map_start':
             return self.maps.start(p)
         if method == 'map_keep':

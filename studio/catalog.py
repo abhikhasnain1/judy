@@ -41,8 +41,9 @@ CATALOG = {
 }
 
 
-# Models that compare meaning instead of judging rubrics. They are never offered as judges.
-EMBEDDERS = {'bge-small': {'id': 'BAAI/bge-small-en-v1.5', 'name': 'BGE Small', 'download': '134 MB'}}
+# Models that compare meaning or find objects instead of judging rubrics. They are never offered as judges.
+EMBEDDERS = {'bge-small': {'id': 'BAAI/bge-small-en-v1.5', 'name': 'BGE Small', 'download': '134 MB'},
+             'grounding-dino': {'id': 'IDEA-Research/grounding-dino-tiny', 'name': 'Grounding DINO Tiny', 'download': '690 MB'}}
 
 
 # System One-style providers: where they live, which model to use, and how their envelope differs (see endpoint.py).

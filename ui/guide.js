@@ -139,6 +139,7 @@ function staticCommands() {
     go('rubrics', 'Open rubrics', 'Go to', 'rubric question labels prompt versions', openRubricStudio),
     go('database', 'Open Database', 'Go to', 'compare runs agreement kappa results', openDatabase),
     go('search', 'Search your files', 'Go to', 'find rank similar meaning query semantic', () => openSearch()),
+    go('objects', 'Find objects in pictures', 'Go to', 'detect bounding boxes detection images video frames count', () => openObjects()),
     go('claims', 'Check claims against your files', 'Go to', 'fact verify evidence supported contradicted', () => openClaims()),
     go('map', 'Open the similarity map', 'Go to', 'cluster themes groups scatter outliers embedding', () => openMap()),
     go('smart', 'Start smart labelling', 'Go to', 'active learning queue uncertain label review', () => openSmart()),

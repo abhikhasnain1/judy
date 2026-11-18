@@ -39,13 +39,28 @@ class Engines:
         self.engines = {}
         self.renderer = None
         self.embedder = None
+        self.detector = None
 
-    def embed(self, kind, items, query=False):
-        """Meaning vectors. A judging model is unloaded first, so the two never compete for memory."""
+    def _make_room(self, keep=None):
+        """Only one kind of model stays in memory at a time."""
         for engine in self.engines.values():
             if engine.loaded:
                 engine.unload()
         self.active = None
+        for helper in (self.embedder, self.detector):
+            if helper is not None and helper is not keep:
+                helper.unload()
+
+    def detect(self, paths, names):
+        if self.detector is None:
+            from .detect import Detector
+            self.detector = Detector(self.root)
+        self._make_room(self.detector)
+        return {"results": self.detector.detect(paths, names), "engine": self.describe()}
+
+    def embed(self, kind, items, query=False):
+        """Meaning vectors. A judging model is unloaded first, so the two never compete for memory."""
+        self._make_room(self.embedder)
         if self.embedder is None:
             from .embed import Embedder
             self.embedder = Embedder(self.root)
@@ -73,8 +88,9 @@ class Engines:
 
     def load(self, key, preference="auto", parameters=None):
         engine = self._engine(registry(self.root)[key]["adapter"])
-        if self.embedder:
-            self.embedder.unload()
+        for helper in (self.embedder, self.detector):
+            if helper:
+                helper.unload()
         for other in self.engines.values():
             if other is not engine and other.loaded:
                 other.unload()
@@ -254,6 +270,11 @@ class WorkerModels:
 
     def score_many(self, items, configs):
         reply = self._call("score_many", items=items, configs=configs)
+        self._remember(reply["engine"])
+        return reply["results"]
+
+    def detect(self, paths, names):
+        reply = self._call("detect", paths=paths, names=names)
         self._remember(reply["engine"])
         return reply["results"]
 
