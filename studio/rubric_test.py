@@ -201,6 +201,13 @@ def compare_versions(old, new, old_options, new_options, mode):
     return out
 
 
+def same_kind(item, modality):
+    """Labelled items from other files only count if they are the same kind of material as the file being tested."""
+    chunk = item["chunk"]
+    kind = "audio" if chunk.get("audio") else "images" if chunk.get("image") else "text"
+    return kind == {"video": "images"}.get(modality, modality)
+
+
 def build_report(test):
     """Everything the screen shows, worked out from the saved answers."""
     mode, versions = test["mode"], {v["version"]: v for v in test["versions"]}
@@ -313,7 +320,7 @@ class RubricTests:
                 config = validate_config({"model": model["key"], "device": "auto", "name": rubric["name"], "mode": mode, "instructions": version["instructions"], "options": [dict(o) for o in version["options"]], "unit": unit, "size": 1, "context": 0, "rubric_id": rubric["id"]})
                 config["examples"] = []
                 _, _, items = studio._trial_items(config, doc, chunks, min(count, len(chunks)), 0)
-                plan.append({"version": version["version"], "model": model, "config": config, "items": items})
+                plan.append({"version": version["version"], "model": model, "config": config, "items": [i for i in items if not i.get("check") or same_kind(i, modality)]})
         test = {"id": uuid.uuid4().hex, "created": time.time(), "rubric": rubric["id"], "name": rubric["name"], "source": doc["name"], "mode": mode, "status": "running", "message": "", "cells": [],
                 "versions": [{"version": v["version"], "instructions": v["instructions"], "options": [dict(o) for o in v["options"]]} for v in versions]}
         task = studio.tasks.start("rubric_test", lambda task, event, update: self._work(test, plan, doc, event, update))

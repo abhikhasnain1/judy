@@ -18,10 +18,13 @@ from urllib.parse import unquote
 
 ROOT = Path(__file__).resolve().parent
 HOME = Path(sys.executable).resolve().parent.parent if getattr(sys, "frozen", False) else ROOT
-DATA = Path(os.environ.get("NARRATIVE_DATA", str(HOME / "data")))
-DATA.mkdir(parents=True, exist_ok=True)
+from studio.locations import default_exports, locate
+DATA, DATA_PROBLEM = locate(HOME, getattr(sys, "frozen", False))
+if not DATA_PROBLEM:
+    DATA.mkdir(parents=True, exist_ok=True)
 if sys.stdout is None:
-    sys.stdout = open(DATA / "desktop.log", "a", encoding="utf-8", buffering=1)
+    import tempfile
+    sys.stdout = open((Path(tempfile.gettempdir()) if DATA_PROBLEM else DATA) / "desktop.log", "a", encoding="utf-8", buffering=1)
 if sys.stderr is None:
     sys.stderr = sys.stdout
 if "--download" in sys.argv:
@@ -48,9 +51,9 @@ if "--verify" in sys.argv:
     fixtures = Path(sys.argv[sys.argv.index("--fixtures") + 1]) if "--fixtures" in sys.argv else None
     sys.exit(verify(DATA, output, fixtures))
 
-from PySide6.QtCore import QObject, QUrl, Signal, Slot, QRectF
+from PySide6.QtCore import QObject, QStandardPaths, QUrl, Signal, Slot, QRectF
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QDesktopServices
-from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEngineUrlRequestInterceptor, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -117,7 +120,7 @@ class Bridge(QObject):
                 elif method == 'pick_folder':
                     value = QFileDialog.getExistingDirectory(self.window, 'Model folder')
                 elif method == 'export_folder':
-                    value = QFileDialog.getExistingDirectory(self.window, 'Export folder', str(HOME))
+                    value = QFileDialog.getExistingDirectory(self.window, 'Export folder', str(self.export_folder()))
                     if value:
                         settings = self.service.call('settings')
                         settings['export_folder'] = value
@@ -204,7 +207,8 @@ class Bridge(QObject):
 
     def export_folder(self):
         settings = self.service.call('settings')
-        folder = Path(settings.get('export_folder') or HOME / 'exports')
+        documents = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+        folder = Path(settings.get('export_folder') or default_exports(DATA, HOME, documents))
         folder.mkdir(parents=True, exist_ok=True)
         return folder
 
@@ -233,6 +237,9 @@ def main():
     app.setOrganizationName("Judy")
     app.setStyle("Fusion")
     app.setWindowIcon(QIcon(str(ROOT / "ui" / "icon.svg")))
+    if DATA_PROBLEM:
+        QMessageBox.critical(None, "Judy", DATA_PROBLEM)
+        sys.exit(1)
     service = Studio(DATA, ROOT)
     window = QMainWindow()
     window.setWindowTitle("Judy")

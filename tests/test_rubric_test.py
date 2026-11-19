@@ -23,6 +23,8 @@ class Engine(ItemScoring):
         self.loaded = key
 
     def _prepare_item(self, item, config):
+        if item.get("image"):
+            raise ValueError("This model accepts text only. Load a vision model.")
         return {"count": 1, "text": item["text"]}, config
 
     def predict(self, prepared, config):
@@ -200,6 +202,16 @@ def test_your_labels_are_scored_without_guiding_the_answers(studio):
     chunks = studio.call("preview", {"document_id": doc["id"], "unit": "paragraphs", "size": 1})
     studio.call("label_item", {"document_id": doc["id"], "start": chunks[0]["start"], "end": chunks[0]["end"], "label": "Low", "config": config})
     assert run(studio, doc, saved)["summaries"][0]["labelled"] == 1 and run(studio, doc, saved)["summaries"][0]["right"] == 1
+
+
+def test_labelled_pictures_do_not_stop_a_test_on_text(studio):
+    studio.models.table = {"knowline": lambda k: [FIRM, MID, HIGH][k % 3]}
+    doc, saved = source(studio), rubric(studio)
+    pictures = studio.save_document({"name": "photos", "modality": "images", "words": 0, "text": "", "blocks": [], "paginated": False, "items": [{"name": "a.png", "image": "set/a.png"}]})
+    config = {**copy.deepcopy(DEFAULT_CONFIG), "mode": "ordinal", "instructions": "How tense?", "options": copy.deepcopy(LEVELS), "rubric_id": saved["id"]}
+    studio.call("label_item", {"document_id": pictures["id"], "image": "set/a.png", "label": "Low", "config": config})
+    summary = run(studio, doc, saved)["summaries"][0]
+    assert summary["error"] is None and summary["items"] == 30 and summary["labelled"] == 0 and summary["failed"] == 0
 
 
 def test_requests_are_checked(studio):
