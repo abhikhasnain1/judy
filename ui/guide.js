@@ -73,6 +73,12 @@ function renderMarkup(body) {
     const line = lines[i].trim();
     if (!line) continue;
     if (line.startsWith('## ')) out.push(`<h2>${inlineMarkup(line.slice(3))}</h2>`);
+    else if (/^!\[[^\]]*\]\([\w-]+\)$/.test(line)) {
+      const [, caption, name] = line.match(/^!\[([^\]]*)\]\(([\w-]+)\)$/);
+      // Every picture exists in both themes; show the one that matches Judy right now.
+      const theme = state.global?.theme === 'light' ? 'light' : 'dark';
+      out.push(`<figure class="wiki-figure"><button class="wiki-shot" title="Show full size"><img loading="lazy" src="wiki/${name}-${theme}.webp" alt="${esc(caption.replace(/\*\*/g, ''))}"></button>${caption ? `<figcaption>${inlineMarkup(caption)}</figcaption>` : ''}</figure>`);
+    }
     else if (line.startsWith('|')) {
       const rows = [];
       while (i < lines.length && lines[i].trim().startsWith('|')) rows.push(lines[i++].trim().slice(1, -1).split('|').map(x => x.trim()));
@@ -100,6 +106,7 @@ function showArticle(id, remember = true) {
   const article = allArticles().find(a => a.id === id) || GUIDE.articles[0];
   if (remember && wiki.current !== article.id) wiki.back.push(wiki.current);
   wiki.current = article.id;
+  $('wikiStudio').querySelector('.wiki-zoom')?.remove();
   $('wikiArticle').innerHTML = `<div class="wiki-eyebrow">${esc(article.group)}</div><h1>${esc(article.title)}</h1>${renderMarkup(article.body)}`;
   $('wikiArticle').scrollTop = 0;
   $('wikiBack').disabled = !wiki.back.length;
@@ -237,9 +244,14 @@ $('wikiSearch').oninput = event => { wiki.search = event.target.value; renderWik
 $('wikiStudio').addEventListener('click', event => {
   const link = event.target.closest('[data-article]');
   if (link) { event.preventDefault(); showArticle(link.dataset.article); return; }
+  const shot = event.target.closest('.wiki-shot, .wiki-zoom');
+  if (shot) { if (shot.classList.contains('wiki-zoom')) shot.remove(); else { const big = document.createElement('button'); big.className = 'wiki-zoom'; big.title = 'Close'; big.append(shot.querySelector('img').cloneNode()); $('wikiStudio').append(big); big.focus(); } return; }
   const action = event.target.closest('[data-command]');
   if (action) { const command = staticCommands().find(c => c.id === action.dataset.command); if (command) runCommand(command); else notify('That action is not available right now.'); }
 });
+// Esc closes an enlarged picture before it closes the wiki.
+$('wikiStudio').addEventListener('cancel', event => { const big = $('wikiStudio').querySelector('.wiki-zoom'); if (big) { event.preventDefault(); big.remove(); } });
+$('wikiStudio').addEventListener('close', () => $('wikiStudio').querySelector('.wiki-zoom')?.remove());
 $('wikiBtn').onclick = () => openWiki();
 $('commandsBtn').onclick = () => guarded(openPalette);
 icons($('wikiStudio'));

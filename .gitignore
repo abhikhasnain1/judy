@@ -8,6 +8,7 @@
 # User data: documents, media, runs, settings, model weights
 /data/
 /exports/
+/promo/
 
 # Python
 __pycache__/

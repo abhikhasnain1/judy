@@ -46,16 +46,26 @@ def group(vectors):
 
 
 def group_names(texts, groups):
-    """The words that set each group apart from the others."""
+    """The words that set each group apart: common among its own items and rarer elsewhere.
+
+    Counting items rather than pooled text keeps one unusual word in one item from naming a whole group."""
     numbers = sorted(set(int(g) for g in groups))
-    pooled = [" ".join(t for t, g in zip(texts, groups) if g == number) for number in numbers]
     try:
-        from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
-        model = TfidfVectorizer(stop_words=sorted(ENGLISH_STOP_WORDS | PLAIN_WORDS), token_pattern=r"(?u)\b[^\W\d_]{3,}\b", max_features=8000, sublinear_tf=True)
-        weights, words = model.fit_transform(pooled).toarray(), model.get_feature_names_out()
+        from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, CountVectorizer
+        model = CountVectorizer(stop_words=sorted(ENGLISH_STOP_WORDS | PLAIN_WORDS), token_pattern=r"(?u)\b[^\W\d_]{3,}\b", max_features=8000, binary=True)
+        present, words = model.fit_transform(texts), model.get_feature_names_out()
     except ValueError:      # no usable words, such as a source of only numbers
         return {number: f"Group {k}" for k, number in enumerate(numbers, 1)}
-    return {number: ", ".join(words[i] for i in row.argsort()[::-1][:3] if row[i] > 0) or f"Group {k}" for k, (number, row) in enumerate(zip(numbers, weights), 1)}
+    groups, total = np.asarray(groups), np.asarray(present.sum(0)).ravel()
+    names = {}
+    for k, number in enumerate(numbers, 1):
+        mine = groups == number
+        inside = np.asarray(present[mine].sum(0)).ravel()
+        share_in, share_out = inside / max(1, mine.sum()), (total - inside) / max(1, (~mine).sum())
+        score = share_in * np.log((share_in + .01) / (share_out + .01))
+        score[(inside < 2) | (share_in <= share_out)] = 0
+        names[number] = ", ".join(words[i] for i in score.argsort()[::-1][:3] if score[i] > 0) or f"Group {k}"
+    return names
 
 
 class SimilarityMaps:

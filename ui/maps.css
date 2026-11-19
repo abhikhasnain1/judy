@@ -18,7 +18,7 @@
 .map-side{min-height:0;display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow-y:auto}
 .map-side[hidden]{display:none}
 .map-side .map-select{width:100%}
-.map-keys{display:grid;gap:2px;margin:0;padding:0;list-style:none}
+.map-keys{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;margin:0;padding:0;list-style:none}
 .map-keys li{display:flex;align-items:center;gap:4px}
 .map-key{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:30px;padding:0 7px;border:0;border-radius:6px;background:none;color:var(--text);font:600 11.5px Manrope,sans-serif;text-align:left;cursor:pointer}
 .map-key:hover{background:var(--field)}

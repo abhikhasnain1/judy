@@ -48,6 +48,13 @@ def test_wiki_links_lead_somewhere(guide, text):
     assert set(re.findall(r"\[\[([\w-]+)\|", text)) <= ids
 
 
+def test_every_wiki_picture_exists_in_both_themes(text):
+    pictures = set(re.findall(r"^!\[[^\]]*\]\(([\w-]+)\)$", text, re.M))
+    assert pictures, "the wiki should show the product"
+    missing = [f"{name}-{theme}.webp" for name in sorted(pictures) for theme in ("dark", "light") if not (ROOT / "ui" / "wiki" / f"{name}-{theme}.webp").exists()]
+    assert not missing
+
+
 def test_wiki_action_buttons_are_real_commands(text):
     commands = set(re.findall(r"go\('([\w-]+)'", (ROOT / "ui" / "guide.js").read_text(encoding="utf-8")))
     assert set(re.findall(r"\{\{([\w-]+)\|", text)) <= commands
