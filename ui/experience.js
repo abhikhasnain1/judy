@@ -66,8 +66,9 @@ async function parseImport(){
 }
 /* The fields worth reading: named like prose, or else the ones that hold long text in the preview, never IDs and dates. */
 function likelyTextFields(parsed){
- const named=parsed.fields.filter(k=>/text|review|content|message|description|body|comment|summary|narrative|complaint|feedback|abstract|transcript|notes?$|caption/i.test(k));if(named.length)return named;
  const words=k=>{const values=parsed.records.map(r=>r[k]).filter(v=>typeof v==='string'&&v.trim());return values.length?values.reduce((n,v)=>n+v.trim().split(/\s+/).length,0)/values.length:0;};
+ // A prose-like name only counts when the field really holds words, so "dateComplaintFiled" or "reviewId" is left out.
+ const named=parsed.fields.filter(k=>/text|review|content|message|description|body|comment|summary|narrative|complaint|feedback|abstract|transcript|notes?$|caption/i.test(k)&&words(k)>=3);if(named.length)return named;
  const lengths=parsed.fields.map(k=>[k,words(k)]),longest=Math.max(0,...lengths.map(x=>x[1]));
  return longest>=6?lengths.filter(([,n])=>n>=Math.max(6,longest/3)).map(([k])=>k):parsed.fields.slice();
 }
