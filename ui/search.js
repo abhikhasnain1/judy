@@ -84,7 +84,8 @@ async function watchFinder() {
   clearTimeout(finder.timer);
   finder.task = await api('task_status');
   if (finder.task?.status === 'complete') finder.result = finder.task.result;
-  if ($('searchStudio').open) renderFinderResults();
+  const reading = finderBusy() && `${finder.task.done.toLocaleString()} of ${finder.task.total.toLocaleString()} items read. Files are only read the first time.`;
+  if ($('searchStudio').open && !(reading && paintProgress($('searchResults'), finder.task, reading))) renderFinderResults();
   if (finderBusy()) finder.timer = setTimeout(() => guarded(watchFinder), 400);
 }
 async function watchFinderDownload() {

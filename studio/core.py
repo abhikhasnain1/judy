@@ -23,6 +23,7 @@ from .claims import ClaimChecks
 from .mentions import MentionFinder
 from .safe_files import replace_file
 from .scorecard import Scorecard
+from .rubric_test import RubricTests
 from .catalog import registry, register, installed, list_api_models, public, ADAPTERS, EMBEDDERS
 from . import database, tags as tagging
 from .audio import import_audio
@@ -96,7 +97,7 @@ def read_results(path):
 
 
 TRIAL_MAX = 50
-BATCH_LOCKED = ("start", "trial", "compare", "resume", "ask_start", "ask_resume", "search_start", "claims_start", "map_start", "smart_prepare", "objects_start", "objects_resume", "mentions_start", "mentions_resume", "load_model", "unload_model", "register_model")
+BATCH_LOCKED = ("start", "trial", "compare", "resume", "ask_start", "ask_resume", "search_start", "claims_start", "map_start", "smart_prepare", "objects_start", "objects_resume", "mentions_start", "mentions_resume", "rubric_test_start", "load_model", "unload_model", "register_model")
 COMPARE_MAX = 6          # engines per comparison
 COMPARE_FIELDS = ("label_index", "probabilities", "certainty", "score", "fidelity", "coverage", "tokens", "cost",
                   "error", "error_kind")
@@ -224,6 +225,7 @@ class Studio:
         self.objects = ObjectFinder(self)
         self.mentions = MentionFinder(self)
         self.scorecard = Scorecard(self)
+        self.rubric_tests = RubricTests(self)
         self.batches = BatchQueue(self)
 
     def _adopt_rubrics(self):
@@ -984,6 +986,12 @@ class Studio:
             return self.objects.settings(p)
         if method == 'objects_keep':
             return self.objects.keep(p)
+        if method == 'rubric_test_start':
+            return self.rubric_tests.start(p)
+        if method == 'rubric_test_list':
+            return self.rubric_tests.listing()
+        if method == 'rubric_test_get':
+            return self.rubric_tests.get(p.get("id"))
         if method == 'score_list':
             return self.scorecard.listing()
         if method == 'score_report':

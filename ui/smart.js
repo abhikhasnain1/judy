@@ -7,11 +7,17 @@ const coachItem = () => coach.data?.items[coach.at];
 
 async function openSmart() {
   coach.runs = await api('smart_runs');
-  $('smartStudio').showModal();
   const current = coach.runs.find(r => r.id === state.job?.id);
-  if (current) return startCoach(current.id);
-  coach.run = null;
-  renderCoachRuns();
+  if (current) {
+    Object.assign(coach, {run: current.id, skipped: [], last: [], similar: [], chosenSimilar: new Set()});
+    coach.data = await api('smart_queue', {run: coach.run, skip: coach.skipped});
+    coach.at = 0;
+    coachPrefill();
+  } else coach.run = null;
+  $('smartStudio').showModal();
+  if (!current) return renderCoachRuns();
+  renderCoach();
+  if (await api('smart_prepare', {run: current.id}).catch(() => null)) watchCoachPrepare();
 }
 function renderCoachRuns() {
   $('smartBody').innerHTML = `<div class="coach-runs"><h3>Choose a finished run to improve</h3><p>Judy puts the items where your judgment helps most at the front of the line.</p><div class="coach-run-list">${coach.runs.map(r => `<button class="coach-run" data-run="${r.id}"><strong>${esc(r.name)}</strong><small>${esc(r.source)} · ${esc(r.model)} · ${r.items.toLocaleString()} items</small></button>`).join('') || '<p class="lib-quiet">Finish a run first, then come back to label it.</p>'}</div></div>`;

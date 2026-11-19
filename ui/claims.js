@@ -75,7 +75,8 @@ async function watchClaims() {
     if ($('claimStudio').open) renderClaims();
     return;
   }
-  if ($('claimStudio').open) renderClaimResults();
+  const found = JSON.stringify(task?.partial || null), same = claimBusy() && found === claimUi.drawn;       // new verdicts are drawn, and only the bar moves otherwise
+  if ($('claimStudio').open && !(same && paintProgress($('claimResults'), task))) { claimUi.drawn = found; renderClaimResults(); }
   if (claimBusy()) claimUi.timer = setTimeout(() => guarded(watchClaims), 500);
 }
 async function watchClaimDownload() {

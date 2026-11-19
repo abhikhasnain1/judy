@@ -92,7 +92,7 @@ async function watchMap() {
   clearTimeout(atlas.timer);
   atlas.task = await api('task_status');
   if (atlas.task?.status === 'complete' && atlas.task.kind === 'map') atlas.result = atlas.task.result;
-  if ($('mapStudio').open) renderAtlas();
+  if ($('mapStudio').open && !(atlasBusy() && paintProgress($('mapNote'), atlas.task))) renderAtlas();
   if (atlasBusy()) atlas.timer = setTimeout(() => guarded(watchMap), 500);
 }
 async function watchMapDownload() { await loadStatus(); if ($('mapStudio').open) renderAtlas(); if (state.status.downloads?.['bge-small']?.status === 'downloading') setTimeout(() => guarded(watchMapDownload), 1500); }

@@ -25,10 +25,18 @@ async function openDatabase() {
   db.chosen = db.chosen.filter(dbRun);
   if (!db.chosen.length && current) db.chosen = [current.id, ...relatedRuns(current, 'models').slice(0, db.max - 1).map(r => r.id)];
   if (!db.chosen.length && db.runs[0]) db.chosen = [db.runs[0].id];
+  const sequence = ++db.sequence;
+  const first = db.chosen.length ? await api('db_compare', dbRequest()).catch(e => { notify(e.message); return null; }) : null;
+  if (sequence === db.sequence) dbAdopt(first);
   $('databaseStudio').showModal();
   renderDbRuns();
   renderDbPanels();
-  await refreshDatabase();
+  drawDatabase();
+}
+function dbRequest() { return {runs: db.chosen, offset: db.offset, limit: DB_PAGE, show: db.show, search: db.search, sort: db.sort}; }
+function dbAdopt(data) {
+  db.data = data;
+  if (data && db.chosen.length > 1 && !(db.pair && db.chosen.includes(db.pair[0]) && db.chosen.includes(db.pair[1]))) db.pair = db.chosen.slice(0, 2);
 }
 function relatedRuns(run, kind) {
   return db.runs.filter(r => r.id !== run.id && r.document_id === run.document_id &&
@@ -77,10 +85,9 @@ function changedRuns() {
 async function refreshDatabase() {
   const sequence = ++db.sequence;
   if (!db.chosen.length) { db.data = null; drawDatabase(); return; }
-  const data = await api('db_compare', {runs: db.chosen, offset: db.offset, limit: DB_PAGE, show: db.show, search: db.search, sort: db.sort});
+  const data = await api('db_compare', dbRequest());
   if (sequence !== db.sequence) return;
-  db.data = data;
-  if (db.chosen.length > 1 && !(db.pair && db.chosen.includes(db.pair[0]) && db.chosen.includes(db.pair[1]))) db.pair = db.chosen.slice(0, 2);
+  dbAdopt(data);
   drawDatabase();
 }
 function drawDatabase() {

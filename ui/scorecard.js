@@ -8,13 +8,15 @@ const scoreSearchName = s => s.names.join(', ');
 
 async function openScorecard() {
   await loadScoreList();
+  const own = state.job && board.rubrics.find(r => r.id === state.job.config?.rubric_id);
+  const first = own || board.rubrics[0], search = !first && board.searches[0];
+  if (first) await loadScoreRubric(first.id);
+  else if (search) await loadScoreCheck(search.kind, search.id);
   $('scoreStudio').showModal();
   $('scoreBody').innerHTML = '<div class="sc-layout"><aside class="sc-side" id="scoreSide"></aside><div class="sc-main" id="scoreMain" tabindex="-1"></div></div>';
-  const own = state.job && board.rubrics.find(r => r.id === state.job.config?.rubric_id);
-  const first = own || board.rubrics[0];
-  if (first) return showScoreRubric(first.id);
-  if (board.searches[0]) return showScoreCheck(board.searches[0].kind, board.searches[0].id);
   renderScoreSide();
+  if (first) return renderScoreReport();
+  if (search) return renderScoreCheck();
   $('scoreMain').innerHTML = '<div class="sc-card"><h4>Nothing to score yet</h4><p class="sc-empty">Judge a file with a model, or find objects or text, then come back to see how far the results can be trusted.</p></div>';
 }
 async function loadScoreList() { Object.assign(board, await api('score_list')); }
@@ -37,11 +39,12 @@ function scoreTokens() { const s = getComputedStyle($('scoreStudio')), read = n 
 function scoreAxis(name, t) { return {type: 'value', min: 0, max: 100, name, nameLocation: 'middle', nameGap: 28, nameTextStyle: {color: t.muted, fontSize: 11}, axisLine: {lineStyle: {color: t.line}}, axisTick: {show: false}, axisLabel: {color: t.muted, fontSize: 10.5, formatter: '{value}%'}, splitLine: {lineStyle: {color: t.line, opacity: .45}}}; }
 
 // --- rubric models --------------------------------------------------------------------------------
+async function loadScoreRubric(id) {
+  const report = await api('score_report', {rubric: id});
+  Object.assign(board, {view: {type: 'rubric', id}, check: null, report, entry: report.verdict.model || report.entries[0]?.id || null});
+}
 async function showScoreRubric(id) {
-  board.view = {type: 'rubric', id};
-  board.check = null;
-  board.report = await api('score_report', {rubric: id});
-  board.entry = board.report.verdict.model || board.report.entries[0]?.id || null;
+  await loadScoreRubric(id);
   renderScoreSide();
   renderScoreReport();
 }
@@ -78,10 +81,12 @@ function drawScoreConfidence(e) {
 }
 
 // --- spot checks ----------------------------------------------------------------------------------
+async function loadScoreCheck(kind, id) {
+  const check = await api('score_check', {kind, id});
+  Object.assign(board, {view: {type: 'check', kind, id}, marks: [], check});
+}
 async function showScoreCheck(kind, id) {
-  board.view = {type: 'check', kind, id};
-  board.marks = [];
-  board.check = await api('score_check', {kind, id});
+  await loadScoreCheck(kind, id);
   renderScoreSide();
   renderScoreCheck();
 }

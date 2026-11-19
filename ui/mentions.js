@@ -60,7 +60,7 @@ async function watchMentions() {
   marker.task = await api('task_status');
   const task = marker.task;
   if (markBusy()) {
-    if ($('mentionStudio').open) renderMarkSetup();
+    if ($('mentionStudio').open && !paintProgress($('mentionBody'), task)) renderMarkSetup();
     marker.timer = setTimeout(() => guarded(watchMentions), 500);
     return;
   }

@@ -13,7 +13,7 @@ function fileLength(f) {
   return `${f.count.toLocaleString()} ${f.unit}`;
 }
 function fileThumb(f) {
-  if (f.thumbs?.length) return `<span class="lib-thumbs n${Math.min(4, f.thumbs.length)}">${f.thumbs.slice(0, 4).map(t => `<img loading="lazy" alt="" src="${esc(state.status.media_base + t)}">`).join('')}</span>`;
+  if (f.thumbs?.length) return `<span class="lib-thumbs n${Math.min(4, f.thumbs.length)}">${f.thumbs.slice(0, 4).map(t => `<img loading="lazy" decoding="sync" alt="" src="${esc(state.status.media_base + t)}">`).join('')}</span>`;
   if (f.kind === 'audio') return `<span class="lib-wave"><svg viewBox="0 0 100 36" preserveAspectRatio="none" aria-hidden="true">${waveBars(f.peaks)}</svg></span>`;
   return `<span class="lib-glyph">${icon(LIB_KINDS[f.kind][1])}</span>`;
 }
@@ -46,8 +46,14 @@ async function openLibrary() {
   library.view = 'all';
   library.selected = new Set(state.doc ? (state.doc.source_ids || [state.doc.id]) : []);
   await loadLibrary();
+  await libraryPicturesReady();
   $('libraryStudio').showModal();
   renderLibrary();
+}
+/* The first screen of thumbnails is decoded before it is shown, waiting no longer than a moment. */
+async function libraryPicturesReady() {
+  library.ready = visibleFiles().slice(0, 30).flatMap(f => (f.thumbs || []).slice(0, 4)).map(t => { const image = new Image(); image.src = state.status.media_base + t; return image; });
+  await Promise.race([Promise.all(library.ready.map(image => image.decode().catch(() => {}))), new Promise(done => setTimeout(done, 400))]);
 }
 function visibleFiles() {
   const group = library.groups.find(g => g.id === library.view), term = library.search.toLocaleLowerCase();

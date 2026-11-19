@@ -24,6 +24,7 @@ Open **Judy / Judy.exe**. Keep the Judy and data folders inside this directory. 
 13. **Similarity map.** Choose **Similarity map** in the sidebar to see every item placed near the items most like it, in named groups.
 14. **Smart labelling.** Choose **Smart labelling** in the sidebar to label the items that teach a model the most, using one key per answer.
     **Model scorecard** shows how often each model agrees with your labels, whether its confidence can be believed, and how many found objects or text items are right at each cutoff.
+    **Test a rubric** tries a rubric on a small sample before a long run, points out overlapping or unused labels, and compares two versions of its wording.
 15. **Several questions.** Choose **Several questions** in the sidebar to answer 2 to 8 rubrics about every item in one pass and read the answers side by side. Each question is saved as its own run.
 16. **Batch runs.** Choose **Batch runs** in the sidebar to judge every combination of files, rubrics and models unattended. Judy shows the plan and an estimated time, skips work it has already finished, continues past failures, and can pause and resume, even after closing.
 17. **Database.** Choose **Database** in the workspace toolbar to compare saved runs. Items line up across rubrics, versions, models and sources, with agreement, Cohen's kappa, cross-tabs and label mixes. Rearrange and resize the panels and columns, save views, and export CSV, Excel, JSON, or a research bundle that records the rubric, model and prompts behind every result.

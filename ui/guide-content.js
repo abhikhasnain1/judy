@@ -284,6 +284,20 @@ Select an object or text search and mark a sample of its findings **Right** or *
 | Z | Undo |
 
 Spot checks show how many findings are right. They can't show what the model missed.`},
+{id: 'rubric-testing', group: 'Your material', title: 'Testing a rubric', body: `
+{{rubric-test|Test a rubric}} on a small sample before a long run. Judy points out wording that may cause trouble, and nothing is saved as a run.
+
+## What it looks for
+- **Overlapping labels:** the model could not choose between two answers.
+- **Unused labels:** an answer was never given. The sample may not contain it, so check before removing it.
+- **One answer for everything:** the rubric may not separate your items.
+- **Missing or repeated descriptions:** labels with nothing to tell them apart.
+- **Models disagreeing:** test with two models to see whether the question can be read more than one way.
+
+## Checking a rewrite
+Choose a second version under **Compare it with**. If at least 10 of the tested items have your labels, Judy reports which version matches them better. Without labels it can only say which version left the model more decided, which doesn't mean more correct.
+
+A clean result means no problems showed up in this sample. It doesn't prove the rubric is good.`},
 {id: 'smart-labelling', group: 'Your material', title: 'Smart labelling', body: `
 {{smart|Start smart labelling}} on a finished run. Judy shows the items where your judgment teaches the most: the model was unsure, models disagree, or the answer is rare.
 

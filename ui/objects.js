@@ -37,6 +37,18 @@ function renderSpotSetup() {
       <label class="spot-field"><span>Objects, separated by commas</span><textarea id="spotNames" rows="3" placeholder="person, red car, dog">${esc(spotter.text)}</textarea></label><p class="spot-tip">Simple, concrete names work best, such as “bicycle” or “white truck”.</p><button class="rs-action main" id="spotGo" ${options ? '' : 'disabled'}>Find objects</button>${options ? '' : '<p class="spot-tip">Import images or video frames first.</p>'}</div>`;
   $('objectBody').innerHTML = `<div class="spot-setup"><section class="spot-start">${main}</section><aside class="spot-earlier"><h3>Earlier searches</h3><div>${spotter.sets.map(s => `<button class="spot-old" data-set="${s.id}"><strong title="${esc(s.names.join(', '))}">${esc(s.names.join(', '))}</strong><small>${esc(s.document_name)} · ${s.total.toLocaleString()} pictures${s.status === 'complete' ? '' : ' · Stopped early'}</small></button>`).join('') || '<p class="lib-quiet">Searches you run will appear here.</p>'}</div></aside></div>`;
 }
+/* Updates a progress display in place. Returns false if there is none on screen yet. */
+function paintProgress(body, task, detail) {
+  const bar = body?.querySelector('.find-progress');
+  if (!bar || !task) return false;
+  const box = bar.closest('.find-note, .claim-status'), share = task.total ? Math.min(100, task.done / task.total * 100) : 0, title = box.querySelector('h3, strong'), stop = box.querySelector('button'), note = box.querySelector('p');
+  if (title && task.message) title.textContent = task.message;
+  bar.setAttribute('aria-valuenow', Math.round(share));
+  bar.querySelector('b').style.width = share + '%';
+  if (stop) stop.disabled = task.status === 'stopping';
+  if (note && detail) note.textContent = detail;
+  return true;
+}
 function spotProgress() {
   const t = spotter.task, share = t.total ? Math.min(100, t.done / t.total * 100) : 0;
   return `<div class="find-note"><h3>${esc(t.message || 'Starting')}</h3><div class="find-progress" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(share)}"><b style="width:${share}%"></b></div><button class="rs-action" id="spotStop" ${t.status === 'stopping' ? 'disabled' : ''}>Stop</button></div>`;
@@ -54,7 +66,7 @@ async function watchObjects() {
   spotter.task = await api('task_status');
   const task = spotter.task;
   if (spotBusy()) {
-    if ($('objectStudio').open) renderSpotSetup();
+    if ($('objectStudio').open && !paintProgress($('objectBody'), task)) renderSpotSetup();
     spotter.timer = setTimeout(() => guarded(watchObjects), 500);
     return;
   }
