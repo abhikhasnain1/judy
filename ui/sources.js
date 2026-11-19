@@ -67,7 +67,7 @@ function distribution(row, cfg, colors) {
   return row.probabilities.map((p, i) => `<div class="sc-bar${on.includes(i) ? ' top' : ''}"><span title="${esc(cfg.options[i].label)}">${esc(cfg.options[i].label)}</span><div><i style="width:${p * 100}%;background:${colors[i]}"></i></div><b>${(p * 100).toFixed(1)}%</b></div>`).join('');
 }
 function drawSource(c, host) {
-  const row = focusRow(), job = state.job, chunk = job.chunks[row.index], position = job.results.indexOf(row), colors = cardColors(c), key = [job.id, row.index, cardMode(c), JSON.stringify(job.tag_cutoffs || {})].join(':');
+  const row = focusRow(), job = state.job, chunk = job.chunks[row.index], position = job.results.indexOf(row), colors = cardColors(c), key = [job.id, row.index, cardMode(c), colors.join(), JSON.stringify(job.tag_cutoffs || {})].join(':');
   if (host.dataset.shown === key) return;
   stopIfLeaving(host);
   host.dataset.shown = key;

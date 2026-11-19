@@ -5,7 +5,7 @@ function syncTheme(){
  const light=state.global.theme==='light',cs=VIZ.swatches(state.global.palette,state.global.theme),p=VIZ.PALETTES[state.global.palette]||VIZ.PALETTES.aurora;
  document.body.classList.toggle('light',light);
  const mix=(hex,bg,t)=>'#'+[0,2,4].map(i=>Math.round(parseInt(hex.slice(i+1,i+3),16)*(1-t)+parseInt(bg.slice(i+1,i+3),16)*t).toString(16).padStart(2,'0')).join('');
- const same=p.sameInBothModes,accent=same?cs[0]:light?mix(cs[1],'#18342D',.58):cs[0],bright=[1,3,5].map(i=>{const v=parseInt(accent.slice(i,i+2),16)/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}),ink=same?(bright[0]*.2126+bright[1]*.7152+bright[2]*.0722>.3?'#18282A':'#FFFFFF'):light?'#FFFFFF':'#18282A';document.body.style.setProperty('--accent',accent);document.body.style.setProperty('--accent-ink',ink);
+ const same=p.sameInBothModes,accent=same?(p.accent||cs[0]):light?mix(cs[1],'#18342D',.58):cs[0],bright=[1,3,5].map(i=>{const v=parseInt(accent.slice(i,i+2),16)/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}),ink=same?(bright[0]*.2126+bright[1]*.7152+bright[2]*.0722>.3?'#18282A':'#FFFFFF'):light?'#FFFFFF':'#18282A';document.body.style.setProperty('--accent',accent);document.body.style.setProperty('--accent-ink',ink);
  document.body.style.setProperty('--card',light?p.lightBackground:p.background);document.body.style.setProperty('--panel',light?mix(p.lightBackground,cs[0],.035):mix(p.background,'#0E1118',.38));
  document.body.style.setProperty('--field',light?mix('#FFFFFF',cs[0],.025):mix(p.background,'#FFFFFF',.025));
  $('themeSelect').value=state.global.theme;$('paletteDots').innerHTML=cs.map(c=>`<i style="background:${c}"></i>`).join('');syncSelects();
