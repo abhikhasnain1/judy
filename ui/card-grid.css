@@ -24,5 +24,8 @@
 .grid-segment button:disabled{opacity:.35;cursor:not-allowed}
 #quickPaletteChoices .palette-group{grid-column:1/-1;margin:8px 0 1px;font-size:10px;font-weight:650;color:var(--muted)}
 #quickPaletteChoices .palette-group:first-child{margin-top:0}
+#quickPaletteChoices{max-height:min(62vh,520px);overflow-y:auto;padding-right:4px}
+.palette-group{grid-column:1/-1;margin:8px 0 1px;font-size:10px;font-weight:650;color:var(--muted)}
+.palette-subgroup{grid-column:1/-1;margin:6px 0 0;padding-top:6px;border-top:1px solid var(--line);font-size:10px;font-weight:600;color:var(--muted)}
 .compact-colors{overflow-y:auto}
 @media(prefers-reduced-motion:reduce){.card-resize-ghost{transition:none}}

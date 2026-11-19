@@ -1,0 +1,419 @@
+[
+ {
+  "id": "pastel-catppuccin-latte",
+  "name": "Catppuccin Latte",
+  "section": "Catppuccin",
+  "url": "https://catppuccin.com/palette/",
+  "colors": [
+   "#DD7878",
+   "#DF8E1D",
+   "#179299",
+   "#04A5E5"
+  ]
+ },
+ {
+  "id": "pastel-catppuccin-macchiato",
+  "name": "Catppuccin Macchiato",
+  "section": "Catppuccin",
+  "url": "https://catppuccin.com/palette/",
+  "colors": [
+   "#F5BDE6",
+   "#C6A0F6",
+   "#ED8796",
+   "#F5A97F",
+   "#EED49F",
+   "#A6DA95",
+   "#8BD5CA",
+   "#7DC4E4",
+   "#8AADF4",
+   "#B7BDF8"
+  ]
+ },
+ {
+  "id": "pastel-catppuccin-mocha",
+  "name": "Catppuccin Mocha",
+  "section": "Catppuccin",
+  "url": "https://catppuccin.com/palette/",
+  "colors": [
+   "#F5C2E7",
+   "#CBA6F7",
+   "#F38BA8",
+   "#FAB387",
+   "#F9E2AF",
+   "#A6E3A1",
+   "#94E2D5",
+   "#74C7EC"
+  ]
+ },
+ {
+  "id": "pastel-catppuccin-frappe",
+  "name": "Catppuccin Frappé",
+  "section": "Catppuccin",
+  "url": "https://catppuccin.com/palette/",
+  "colors": [
+   "#F2D5CF",
+   "#F4B8E4",
+   "#CA9EE6",
+   "#E78284",
+   "#EF9F76",
+   "#E5C890",
+   "#A6D189",
+   "#81C8BE",
+   "#8CAAEE",
+   "#BABBF1"
+  ]
+ },
+ {
+  "id": "pastel-muted-pastel",
+  "name": "Muted Pastel",
+  "section": "Pastel Color Palettes",
+  "url": "https://www.pastelcolorpalettes.com/muted-pastel",
+  "colors": [
+   "#DEDDC3",
+   "#A3BFC7",
+   "#B69FB4",
+   "#D7B6C2"
+  ]
+ },
+ {
+  "id": "pastel-rainbow-haze",
+  "name": "Rainbow Haze",
+  "section": "Pastel Color Palettes",
+  "url": "https://www.pastelcolorpalettes.com/palettes/dusty",
+  "colors": [
+   "#E2CACA",
+   "#E9D5CA",
+   "#E9E7D3",
+   "#D3DFCE",
+   "#C4D1D6",
+   "#C1C6D6",
+   "#D8D7E2"
+  ]
+ },
+ {
+  "id": "pastel-rainbow-drizzle",
+  "name": "Rainbow Drizzle",
+  "section": "Pastel Color Palettes",
+  "url": "https://www.pastelcolorpalettes.com/palettes/dusty",
+  "colors": [
+   "#E6D1D1",
+   "#F2E4DA",
+   "#F2F0E4",
+   "#E1E8E1",
+   "#D5DEE3",
+   "#D3D5E8",
+   "#E7DFF0"
+  ]
+ },
+ {
+  "id": "pastel-petrichor-dreams",
+  "name": "Petrichor Dreams",
+  "section": "Pastel Color Palettes",
+  "url": "https://www.pastelcolorpalettes.com/palettes/dusty",
+  "colors": [
+   "#CCBFB1",
+   "#DDDACE",
+   "#BFCBD9",
+   "#B8C2AC"
+  ]
+ },
+ {
+  "id": "pastel-pxl-party",
+  "name": "Pxl.Party",
+  "section": "Lospec",
+  "url": "https://lospec.com/palette-list/pxlparty",
+  "colors": [
+   "#5A6988",
+   "#FF7777",
+   "#FFE0B2",
+   "#C45112",
+   "#BC9200",
+   "#C7ED69",
+   "#659418",
+   "#38570B",
+   "#70DA85",
+   "#22AD99",
+   "#C6DEFF",
+   "#7BAFFF",
+   "#4942A5",
+   "#C68AF2",
+   "#FFA6BF",
+   "#8E215B",
+   "#754B2B",
+   "#C5C68A",
+   "#6E7038",
+   "#B7AAC7"
+  ]
+ },
+ {
+  "id": "pastel-fairydust-8",
+  "name": "Fairydust 8",
+  "section": "Lospec",
+  "url": "https://lospec.com/palette-list/fairydust-8",
+  "colors": [
+   "#F0DAB1",
+   "#E39AAC",
+   "#C45D9F",
+   "#634B7D",
+   "#6461C2",
+   "#2BA9B4",
+   "#93D4B5"
+  ]
+ },
+ {
+  "id": "pastel-iridescent-crystal",
+  "name": "Iridescent Crystal",
+  "section": "Lospec",
+  "url": "https://lospec.com/palette-list/iridescent-crystal",
+  "colors": [
+   "#FB7C86",
+   "#FCA1A0",
+   "#D06549",
+   "#E19B71",
+   "#FCE9AF",
+   "#8BFCEE",
+   "#70D1C9",
+   "#55A5A3",
+   "#39797E",
+   "#6D507A",
+   "#EB90E3",
+   "#C370CF",
+   "#965DB3",
+   "#2650A1",
+   "#5989D7",
+   "#7BAFFB",
+   "#A48EC2",
+   "#A06689",
+   "#D4A9C5",
+   "#EFCBE3"
+  ]
+ },
+ {
+  "id": "pastel-mulfok32",
+  "name": "Mulfok32",
+  "section": "Lospec",
+  "url": "https://lospec.com/palette-list/mulfok32",
+  "colors": [
+   "#5BA675",
+   "#6BC96C",
+   "#ABDD64",
+   "#FFB879",
+   "#EA6262",
+   "#A32858",
+   "#A6555F",
+   "#FFC3F2",
+   "#EE8FCB",
+   "#D46EB3",
+   "#7B5480",
+   "#A6859F",
+   "#D9BDC8",
+   "#AEE2FF",
+   "#8DB7FF"
+  ]
+ },
+ {
+  "id": "pastel-vanilla-milkshake",
+  "name": "Vanilla Milkshake",
+  "section": "Lospec",
+  "url": "https://lospec.com/palette-list/vanilla-milkshake",
+  "colors": [
+   "#6C5671",
+   "#D9C8BF",
+   "#F98284",
+   "#B0A9E4",
+   "#B3E3DA",
+   "#FEAAE4",
+   "#87A889",
+   "#B0EB93",
+   "#FFE6C6",
+   "#DEA38B",
+   "#FFC384"
+  ]
+ },
+ {
+  "id": "pastel-pastel-qt",
+  "name": "Pastel Qt",
+  "section": "Lospec",
+  "url": "https://lospec.com/palette-list/pastel-qt",
+  "colors": [
+   "#CB8175",
+   "#E2A97E",
+   "#F0CF8E",
+   "#A8C8A6",
+   "#6D8D8A",
+   "#655057"
+  ]
+ },
+ {
+  "id": "pastel-hydrangea-11",
+  "name": "Hydrangea 11",
+  "section": "Lospec",
+  "url": "https://lospec.com/palette-list/hydrangea-11",
+  "colors": [
+   "#6F577E",
+   "#986F9C",
+   "#C090A7",
+   "#D4BEB8",
+   "#EAE4DD",
+   "#90C0A0",
+   "#6F919C",
+   "#62778C"
+  ]
+ },
+ {
+  "id": "pastel-twilight-peach",
+  "name": "Twilight Peach",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/655d8a7897abd885a3fdceb9",
+  "colors": [
+   "#655D8A",
+   "#7897AB",
+   "#D885A3",
+   "#FDCEB9"
+  ]
+ },
+ {
+  "id": "pastel-sea-glass-plum",
+  "name": "Sea Glass Plum",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/bee5d3d6b0b18b5e833b5360",
+  "colors": [
+   "#BEE5D3",
+   "#D6B0B1",
+   "#8B5E83",
+   "#3B5360"
+  ]
+ },
+ {
+  "id": "pastel-violet-honey",
+  "name": "Violet Honey",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/624e888967b3cb80abe6d9a2",
+  "colors": [
+   "#624E88",
+   "#8967B3",
+   "#CB80AB",
+   "#E6D9A2"
+  ]
+ },
+ {
+  "id": "pastel-lilac-blush",
+  "name": "Lilac Blush",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/ffd5cdefbbcfc3aed68675a9",
+  "colors": [
+   "#FFD5CD",
+   "#EFBBCF",
+   "#C3AED6",
+   "#8675A9"
+  ]
+ },
+ {
+  "id": "pastel-indigo-sand",
+  "name": "Indigo Sand",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/2a528a5d6ec79f71dbe9d498",
+  "colors": [
+   "#2A528A",
+   "#5D6EC7",
+   "#9F71DB",
+   "#E9D498"
+  ]
+ },
+ {
+  "id": "pastel-berry-sorbet",
+  "name": "Berry Sorbet",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/554994f675a8f29393ffccb3",
+  "colors": [
+   "#554994",
+   "#F675A8",
+   "#F29393",
+   "#FFCCB3"
+  ]
+ },
+ {
+  "id": "pastel-harbor-cream",
+  "name": "Harbor Cream",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/726a95709fb0a0c1b8f4ebc1",
+  "colors": [
+   "#726A95",
+   "#709FB0",
+   "#A0C1B8",
+   "#F4EBC1"
+  ]
+ },
+ {
+  "id": "pastel-rose-dusk",
+  "name": "Rose Dusk",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/f1d4d4ddb6c6ac8daf484c7f",
+  "colors": [
+   "#F1D4D4",
+   "#DDB6C6",
+   "#AC8DAF",
+   "#484C7F"
+  ]
+ },
+ {
+  "id": "pastel-wisteria-mist",
+  "name": "Wisteria Mist",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/ebd9ddd8aed39182c4486989",
+  "colors": [
+   "#EBD9DD",
+   "#D8AED3",
+   "#9182C4",
+   "#486989"
+  ]
+ },
+ {
+  "id": "pastel-desert-mauve",
+  "name": "Desert Mauve",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/716f81b97a95f6ae99f2e1c1",
+  "colors": [
+   "#716F81",
+   "#B97A95",
+   "#F6AE99",
+   "#F2E1C1"
+  ]
+ },
+ {
+  "id": "pastel-orchid-blush",
+  "name": "Orchid Blush",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/7f55b19b7ebdf49babffe1e0",
+  "colors": [
+   "#7F55B1",
+   "#9B7EBD",
+   "#F49BAB",
+   "#FFE1E0"
+  ]
+ },
+ {
+  "id": "pastel-periwinkle-rose",
+  "name": "Periwinkle Rose",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/696fc7a7aae1f5d3c4f2aebb",
+  "colors": [
+   "#696FC7",
+   "#A7AAE1",
+   "#F5D3C4",
+   "#F2AEBB"
+  ]
+ },
+ {
+  "id": "pastel-teal-blossom",
+  "name": "Teal Blossom",
+  "section": "Color Hunt",
+  "url": "https://colorhunt.co/palette/ffcbcbd291bcaacfcf679b9b",
+  "colors": [
+   "#FFCBCB",
+   "#D291BC",
+   "#AACFCF",
+   "#679B9B"
+  ]
+ }
+]

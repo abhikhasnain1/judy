@@ -23,3 +23,47 @@ SigLIP 2 Base model weights: Apache 2.0, https://huggingface.co/google/siglip2-b
 
 
 Dashboard UI: GridStack 12.4.2 (MIT), SortableJS 1.15.6 (MIT), and Shoelace 2.20.1 (MIT). Their full licenses are in `ui/vendor`. The UI bundle also includes Lit, Floating UI, and Shoelace support dependencies; corresponding installed package license files are collected in `ui/vendor/framework-licenses`. Versions and package integrity hashes are pinned in `ui-build/package-lock.json`. These packages are bundled locally, not requested at runtime.
+
+## Pastel collection color palettes
+
+These palettes use colors published by the sources below. Palettes with fewer than 20 colors are extended with blends and shades of their own colors. Color Hunt palettes are unnamed at the source, so their names here are Judy's own.
+
+**Catppuccin** (MIT license, https://github.com/catppuccin/catppuccin)
+
+- Catppuccin Latte: https://catppuccin.com/palette/
+- Catppuccin Macchiato: https://catppuccin.com/palette/
+- Catppuccin Mocha: https://catppuccin.com/palette/
+- Catppuccin Frappé: https://catppuccin.com/palette/
+
+**Pastel Color Palettes**
+
+- Muted Pastel: https://www.pastelcolorpalettes.com/muted-pastel
+- Rainbow Haze: https://www.pastelcolorpalettes.com/palettes/dusty
+- Rainbow Drizzle: https://www.pastelcolorpalettes.com/palettes/dusty
+- Petrichor Dreams: https://www.pastelcolorpalettes.com/palettes/dusty
+
+**Lospec**
+
+- Pxl.Party by Run: https://lospec.com/palette-list/pxlparty
+- Fairydust 8 by Yousurname: https://lospec.com/palette-list/fairydust-8
+- Iridescent Crystal by LostInIndigo: https://lospec.com/palette-list/iridescent-crystal
+- Mulfok32 by mulfok: https://lospec.com/palette-list/mulfok32
+- Vanilla Milkshake by Space Sandwich: https://lospec.com/palette-list/vanilla-milkshake
+- Pastel Qt: https://lospec.com/palette-list/pastel-qt
+- Hydrangea 11 by Dinchenix 🌿🌞: https://lospec.com/palette-list/hydrangea-11
+
+**Color Hunt**
+
+- Twilight Peach: https://colorhunt.co/palette/655d8a7897abd885a3fdceb9
+- Sea Glass Plum: https://colorhunt.co/palette/bee5d3d6b0b18b5e833b5360
+- Violet Honey: https://colorhunt.co/palette/624e888967b3cb80abe6d9a2
+- Lilac Blush: https://colorhunt.co/palette/ffd5cdefbbcfc3aed68675a9
+- Indigo Sand: https://colorhunt.co/palette/2a528a5d6ec79f71dbe9d498
+- Berry Sorbet: https://colorhunt.co/palette/554994f675a8f29393ffccb3
+- Harbor Cream: https://colorhunt.co/palette/726a95709fb0a0c1b8f4ebc1
+- Rose Dusk: https://colorhunt.co/palette/f1d4d4ddb6c6ac8daf484c7f
+- Wisteria Mist: https://colorhunt.co/palette/ebd9ddd8aed39182c4486989
+- Desert Mauve: https://colorhunt.co/palette/716f81b97a95f6ae99f2e1c1
+- Orchid Blush: https://colorhunt.co/palette/7f55b19b7ebdf49babffe1e0
+- Periwinkle Rose: https://colorhunt.co/palette/696fc7a7aae1f5d3c4f2aebb
+- Teal Blossom: https://colorhunt.co/palette/ffcbcbd291bcaacfcf679b9b
