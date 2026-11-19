@@ -1,0 +1,386 @@
+[
+ {
+  "id": "judy-prism",
+  "name": "Judy Prism",
+  "section": "Original Judy",
+  "colors": [
+   "#8CE5CA",
+   "#85C9EF",
+   "#A9A4F5",
+   "#D9A5DE",
+   "#F1B19F"
+  ]
+ },
+ {
+  "id": "judy-tide",
+  "name": "Judy Tide",
+  "section": "Original Judy",
+  "colors": [
+   "#C1F3CF",
+   "#79DAB9",
+   "#42BFC1",
+   "#568DCB",
+   "#8A84D8"
+  ]
+ },
+ {
+  "id": "judy-sunset",
+  "name": "Judy Sunset",
+  "section": "Original Judy",
+  "colors": [
+   "#F5D9A5",
+   "#F3BE83",
+   "#ED937B",
+   "#D86C8B",
+   "#9E79B9"
+  ]
+ },
+ {
+  "id": "judy-lilac",
+  "name": "Judy Lilac",
+  "section": "Original Judy",
+  "colors": [
+   "#D9D6FA",
+   "#B8B0F3",
+   "#A88DDB",
+   "#CE91BA",
+   "#E8B4A3"
+  ]
+ },
+ {
+  "id": "judy-meadow",
+  "name": "Judy Meadow",
+  "section": "Original Judy",
+  "colors": [
+   "#DBEAAF",
+   "#AFCF85",
+   "#73BEA8",
+   "#D5BF7A",
+   "#E69B75"
+  ]
+ },
+ {
+  "id": "judy-glacier",
+  "name": "Judy Glacier",
+  "section": "Original Judy",
+  "colors": [
+   "#B0EEF0",
+   "#76D0E5",
+   "#69A4D8",
+   "#7F87C9",
+   "#ABACDD"
+  ]
+ },
+ {
+  "id": "judy-canyon",
+  "name": "Judy Canyon",
+  "section": "Original Judy",
+  "colors": [
+   "#E4CCA7",
+   "#D8AA91",
+   "#BF8D91",
+   "#A696B3",
+   "#8FB5AC"
+  ]
+ },
+ {
+  "id": "judy-slate",
+  "name": "Judy Slate",
+  "section": "Original Judy",
+  "colors": [
+   "#EFF2F7",
+   "#C7CEDA",
+   "#9EAABE",
+   "#778BA3",
+   "#566B85"
+  ]
+ },
+ {
+  "id": "judy-soft-pearl-tide",
+  "name": "Pearl Tide",
+  "section": "Judy Pastels",
+  "colors": [
+   "#BDE4D2",
+   "#92CFD1",
+   "#7BB5CF",
+   "#90A4CF",
+   "#BDADD7"
+  ]
+ },
+ {
+  "id": "judy-soft-apricot-veil",
+  "name": "Apricot Veil",
+  "section": "Judy Pastels",
+  "colors": [
+   "#ECCA9F",
+   "#E7B191",
+   "#D58F99",
+   "#B08FB3",
+   "#A19FD2"
+  ]
+ },
+ {
+  "id": "judy-soft-rain-garden",
+  "name": "Rain Garden",
+  "section": "Judy Pastels",
+  "colors": [
+   "#BDD8BD",
+   "#8DB5AC",
+   "#86A5B7",
+   "#9CA3C0",
+   "#C7B3C8"
+  ]
+ },
+ {
+  "id": "judy-soft-wisteria",
+  "name": "Wisteria",
+  "section": "Judy Pastels",
+  "colors": [
+   "#D3CCEA",
+   "#BBAFE8",
+   "#9D9FDC",
+   "#C499BE",
+   "#E6B1BE"
+  ]
+ },
+ {
+  "id": "judy-soft-citrus-moss",
+  "name": "Citrus Moss",
+  "section": "Judy Pastels",
+  "colors": [
+   "#F0E0A9",
+   "#DAD69B",
+   "#AFC394",
+   "#87B3A4",
+   "#9ACBC4"
+  ]
+ },
+ {
+  "id": "judy-soft-seaside-pottery",
+  "name": "Seaside Pottery",
+  "section": "Judy Pastels",
+  "colors": [
+   "#E6C4A4",
+   "#C9A497",
+   "#AF97A2",
+   "#95AFB6",
+   "#9CCAC4"
+  ]
+ },
+ {
+  "id": "judy-soft-blueberry-cream",
+  "name": "Blueberry Cream",
+  "section": "Judy Pastels",
+  "colors": [
+   "#EEDCC0",
+   "#C5C0D4",
+   "#A8AAD9",
+   "#93A4C7",
+   "#86A7BA"
+  ]
+ },
+ {
+  "id": "judy-soft-rose-tea",
+  "name": "Rose Tea",
+  "section": "Judy Pastels",
+  "colors": [
+   "#EBC4B8",
+   "#D4A0A8",
+   "#B493AC",
+   "#9AA6C0",
+   "#AFC7B6"
+  ]
+ },
+ {
+  "id": "judy-soft-glacier-fig",
+  "name": "Glacier Fig",
+  "section": "Judy Pastels",
+  "colors": [
+   "#C1E1DF",
+   "#99D2DD",
+   "#8EB3CD",
+   "#A99FCE",
+   "#C99DAE"
+  ]
+ },
+ {
+  "id": "judy-soft-peach-mint",
+  "name": "Peach Mint",
+  "section": "Judy Pastels",
+  "colors": [
+   "#F7CCAD",
+   "#ECAD99",
+   "#D49AA3",
+   "#B2C2A6",
+   "#9CCFBC"
+  ]
+ },
+ {
+  "id": "judy-soft-soft-current",
+  "name": "Soft Current",
+  "section": "Judy Pastels",
+  "colors": [
+   "#B6E3D8",
+   "#98D3D3",
+   "#83C0D4",
+   "#85A7DB",
+   "#AB96CF"
+  ]
+ },
+ {
+  "id": "judy-soft-dried-petals",
+  "name": "Dried Petals",
+  "section": "Judy Pastels",
+  "colors": [
+   "#E6C2AE",
+   "#CAA29B",
+   "#B691A4",
+   "#A799B7",
+   "#95ACAB"
+  ]
+ },
+ {
+  "id": "judy-soft-butter-lavender",
+  "name": "Butter Lavender",
+  "section": "Judy Pastels",
+  "colors": [
+   "#F6DFA9",
+   "#E7BD90",
+   "#D5A5A3",
+   "#B6A6D0",
+   "#9DA9D4"
+  ]
+ },
+ {
+  "id": "judy-soft-orchard-dusk",
+  "name": "Orchard Dusk",
+  "section": "Judy Pastels",
+  "colors": [
+   "#CDDFB6",
+   "#A9C69F",
+   "#8BB0A8",
+   "#D1A1A4",
+   "#ECBAA0"
+  ]
+ },
+ {
+  "id": "judy-soft-cloud-blue",
+  "name": "Cloud Blue",
+  "section": "Judy Pastels",
+  "colors": [
+   "#DEE2E5",
+   "#BDCDD8",
+   "#93ADC4",
+   "#8A9AB9",
+   "#AEABCE"
+  ]
+ },
+ {
+  "id": "judy-soft-desert-bloom",
+  "name": "Desert Bloom",
+  "section": "Judy Pastels",
+  "colors": [
+   "#EECBA7",
+   "#DDB18E",
+   "#C89996",
+   "#B196AD",
+   "#9BAF98"
+  ]
+ },
+ {
+  "id": "judy-soft-sage-sorbet",
+  "name": "Sage Sorbet",
+  "section": "Judy Pastels",
+  "colors": [
+   "#D9E6B2",
+   "#C0D2AA",
+   "#9FC0B0",
+   "#EFBF96",
+   "#E6A195"
+  ]
+ },
+ {
+  "id": "judy-soft-mauve-horizon",
+  "name": "Mauve Horizon",
+  "section": "Judy Pastels",
+  "colors": [
+   "#D6C6E4",
+   "#C1B0D5",
+   "#A89AC3",
+   "#C897AC",
+   "#E4B5AC"
+  ]
+ },
+ {
+  "id": "judy-soft-misty-fjord",
+  "name": "Misty Fjord",
+  "section": "Judy Pastels",
+  "colors": [
+   "#BCE1D9",
+   "#9FCACC",
+   "#8EB3BD",
+   "#85A1B5",
+   "#AFBBD5"
+  ]
+ },
+ {
+  "id": "judy-soft-coral-lilac",
+  "name": "Coral Lilac",
+  "section": "Judy Pastels",
+  "colors": [
+   "#F6D3B3",
+   "#F1B398",
+   "#DE9597",
+   "#C79BBC",
+   "#A0A0D9"
+  ]
+ },
+ {
+  "id": "judy-soft-fern-honey",
+  "name": "Fern & Honey",
+  "section": "Judy Pastels",
+  "colors": [
+   "#E0D7AF",
+   "#C5CD9A",
+   "#A6C0A0",
+   "#89B5B2",
+   "#E7C191"
+  ]
+ },
+ {
+  "id": "judy-soft-lilac-glacier",
+  "name": "Lilac Glacier",
+  "section": "Judy Pastels",
+  "colors": [
+   "#D8D1EC",
+   "#BDBAE8",
+   "#A7ADDD",
+   "#9EC3D9",
+   "#ACDBD2"
+  ]
+ },
+ {
+  "id": "judy-soft-linen-slate",
+  "name": "Linen & Slate",
+  "section": "Judy Pastels",
+  "colors": [
+   "#E9D9BF",
+   "#C9BAB2",
+   "#AAA7AD",
+   "#93A9BA",
+   "#8199AA"
+  ]
+ },
+ {
+  "id": "judy-soft-daydream",
+  "name": "Daydream",
+  "section": "Judy Pastels",
+  "colors": [
+   "#B1DED1",
+   "#A0C3DA",
+   "#A8A2D8",
+   "#D2A3CC",
+   "#E8B0A1"
+  ]
+ }
+]

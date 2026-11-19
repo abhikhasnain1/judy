@@ -188,6 +188,10 @@ def build():
 if __name__ == "__main__":
     target = Path(__file__).resolve().parents[1] / "ui" / "palettes.js"
     target.write_text("window.JUDY_PALETTES=" + json.dumps(build(), indent=1) + ";\n", encoding="utf-8", newline="\n")
-    from build_pastel_palettes import merge
-    merge(target)
+    from build_midtone_palettes import merge as add_midtone
+    from build_pastel_palettes import merge as add_pastel
+    add_pastel(target)
+    add_midtone(target)
+    from build_judy_palettes import merge as add_judy
+    add_judy(target)
     print("wrote", target)
