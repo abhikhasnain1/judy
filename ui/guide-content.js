@@ -540,7 +540,7 @@ Percent agreement and kappa need runs with the same labels.
 
 See also: [[exports|Exporting results]]`},
 {id: 'exports', group: 'Reading results', title: 'Exporting results', body: `
-Exports go to your export folder: **Documents\\Judy exports** unless you choose another folder. When a file is saved, Judy shows where, with an **Open folder** button.
+Exports go to your export folder unless you choose another one. It is the **exports** folder inside Judy's data folder, or **Documents\\Judy exports** if your data is in Judy's usual place, **%LOCALAPPDATA%\\Judy\\data**. When a file is saved, Judy shows where, with an **Open folder** button.
 
 ## Cards and charts
 The export button at the top of the workspace, a card's export icon and the card editor all open the export window.
@@ -899,7 +899,12 @@ Your API key is sent only to that service. It is stored in Judy's data folder on
 {id: 'installing', group: 'Reference', title: 'Installing and updating', body: `
 Judy runs on 64-bit Windows 10 and 11. The installer sets Judy up for your Windows account. It does not need administrator rights unless you choose to install for everyone.
 
-During setup you choose where Judy keeps your data. AI models can use up to 18 GB, so choose a drive with room. Updating Judy skips this step and keeps your data where it is.
+During setup you choose two folders: where Judy is installed, and where it keeps your data. AI models can use up to 18 GB, so choose a drive with room. Updating Judy skips the data step and keeps your data where it is.
+
+## Keeping Judy in one folder
+If you install Judy to a folder of your own, such as **D:\\Judy**, setup suggests **D:\\Judy\\data** for your data. Keep that, and your files, results, models and exports all stay in that folder. Outside it, Judy keeps only its shortcuts, its entry in Windows' list of installed apps, and a one-line note in **%LOCALAPPDATA%\\Judy** saying where your data is.
+
+Installs to Program Files, and the standard install for your account, keep data in **%LOCALAPPDATA%\\Judy\\data**, because those program folders are not meant for your own files.
 
 ## Graphics cards
 Judy uses an NVIDIA graphics card when one is available, and the computer's processor otherwise. Everything works without a graphics card, but large models are much slower.

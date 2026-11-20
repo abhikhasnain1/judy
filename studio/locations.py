@@ -71,6 +71,13 @@ def locate(home, frozen, environ=os.environ):
     return folder, None
 
 
-def default_exports(data, home, documents):
-    """Exports stay beside data that already lives beside the app, and otherwise go to the person's documents."""
-    return Path(home) / "exports" if Path(data) == Path(home) / "data" else Path(documents) / "Judy exports"
+def default_exports(data, home, documents, app=None):
+    """Exports stay with the data, so a Judy kept in one folder keeps everything there: beside data that lives beside
+    the app, and inside any data folder the person chose. Only data in the hidden app folder sends exports to the
+    person's documents, where they can find them."""
+    data, home = Path(data), Path(home)
+    if data == home / "data":
+        return home / "exports"
+    if data.is_relative_to(Path(app) if app else app_folder()):
+        return Path(documents) / "Judy exports"
+    return data / "exports"

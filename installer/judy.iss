@@ -53,6 +53,8 @@ Filename: "{app}\Judy.exe"; Description: "Open Judy"; Flags: nowait postinstall 
 [Code]
 var
   DataPage: TInputDirWizardPage;
+  Suggested: String;
+  GivenOnCommandLine: Boolean;
 
 function PointerFile: String;
 begin
@@ -64,19 +66,47 @@ begin
   Result := ExpandConstant('{localappdata}\Judy\data');
 end;
 
-procedure InitializeWizard;
+function Inside(Path, Folder: String): Boolean;
+begin
+  Folder := AddBackslash(Folder);
+  Result := (Folder <> '\') and (CompareText(Copy(AddBackslash(Path), 1, Length(Folder)), Folder) = 0);
+end;
+
+{ Where the data goes unless the person says otherwise: inside the install folder, so a Judy installed to its own
+  folder keeps everything there. Program Files can't be written to, so installs there use the person's app folder. }
+function SuggestedData: String;
 var
-  Chosen: String;
+  App: String;
+begin
+  App := RemoveBackslashUnlessRoot(WizardDirValue);
+  { The default per-person install sits in the hidden app folder, so its data stays in Judy's usual place there too. }
+  if Inside(App, ExpandConstant('{commonpf64}')) or Inside(App, ExpandConstant('{commonpf32}')) or Inside(App, ExpandConstant('{win}'))
+     or Inside(App, ExpandConstant('{localappdata}')) then
+    Result := DefaultData
+  else
+    Result := AddBackslash(App) + 'data';
+end;
+
+procedure InitializeWizard;
 begin
   DataPage := CreateInputDirPage(wpSelectDir, 'Where should Judy keep your data?',
-    'Your files, results and AI models are stored in this folder.',
+    'Your files, results, exports and AI models are stored in this folder.',
     'AI models can use up to 18 GB, so choose a drive with enough free space. Uninstalling Judy keeps this folder.',
     False, '');
   DataPage.Add('');
-  Chosen := ExpandConstant('{param:DATADIR|}');
-  if Chosen = '' then
-    Chosen := DefaultData;
-  DataPage.Values[0] := Chosen;
+  DataPage.Values[0] := ExpandConstant('{param:DATADIR|}');
+  GivenOnCommandLine := DataPage.Values[0] <> '';
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  { Follow the install folder until the person picks a data folder of their own. }
+  if (CurPageID = DataPage.ID) and not GivenOnCommandLine and
+     ((DataPage.Values[0] = '') or (CompareText(DataPage.Values[0], Suggested) = 0)) then
+  begin
+    Suggested := SuggestedData;
+    DataPage.Values[0] := Suggested;
+  end;
 end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
@@ -92,7 +122,10 @@ var
 begin
   if CurStep <> ssPostInstall then
     Exit;
-  Chosen := RemoveBackslashUnlessRoot(DataPage.Values[0]);
+  Chosen := DataPage.Values[0];
+  if Chosen = '' then
+    Chosen := SuggestedData;     { a silent install never shows the page }
+  Chosen := RemoveBackslashUnlessRoot(Chosen);
   if FileExists(PointerFile) or (CompareText(Chosen, DefaultData) = 0) or DirExists(DefaultData + '\runs') then
     Exit;
   StringChangeEx(Chosen, '\', '\\', True);
