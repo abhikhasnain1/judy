@@ -231,7 +231,15 @@ class Bridge(QObject):
             self.response.emit(id, json.dumps({"ok": False, "error": str(exc)}))
 
 
+def keep_qt_out_of_app_data(environ=os.environ):
+    """Qt Quick creates a pipeline-cache folder under %LOCALAPPDATA%\\Judy\\Judy at start-up, even when a cache file is
+    given. Judy's window never fills it, so turning the disk cache off loses nothing and keeps a Judy installed to one
+    folder from writing anywhere else."""
+    environ.setdefault("QSG_RHI_DISABLE_DISK_CACHE", "1")
+
+
 def main():
+    keep_qt_out_of_app_data()
     app = QApplication(sys.argv)
     app.setApplicationName("Judy")
     app.setOrganizationName("Judy")

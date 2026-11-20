@@ -106,4 +106,6 @@ def test_running_from_source_keeps_data_in_the_project(places):
 def test_exports_follow_where_the_data_lives(tmp_path):
     home, documents = tmp_path / "app", tmp_path / "Documents"
     assert default_exports(home / "data", home, documents) == home / "exports"
-    assert default_exports(tmp_path / "Local" / "data", home, documents) == documents / "Judy exports"
+    app = tmp_path / "Local" / "Judy"
+    assert default_exports(app / "data", home, documents, app) == documents / "Judy exports"
+    assert default_exports(tmp_path / "F" / "Judy data", home, documents, app) == tmp_path / "F" / "Judy data" / "exports"
