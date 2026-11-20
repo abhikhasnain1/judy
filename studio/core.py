@@ -213,6 +213,7 @@ class Studio:
                 continue
         self.preview_chunks = (None, [])
         self.library = FileLibrary(self.root)
+        self._rename_runs()
         self.rubrics = RubricLibrary(self.root)
         if self.rubrics.fresh:
             self._adopt_rubrics()
@@ -241,10 +242,24 @@ class Studio:
         if path.exists():
             self._save_labels(labels)
 
+    def _rename_runs(self, id=None):
+        """Show runs under the file's current library name (for one file, or all of them at start-up)."""
+        with self.lock:
+            for job in self.jobs.values():
+                if id is None or job.get("document_id") == id:
+                    named = self.library.name_of(job.get("document_id"))
+                    if named:
+                        job["document_name"] = named
+
     def _document(self, id):
         if not isinstance(id, str) or not all(c in "0123456789abcdef" for c in id) or len(id) != 32:
             raise ValueError("Document not found.")
-        return json.loads((self.root / "documents" / (id + ".json")).read_text(encoding="utf-8"))
+        doc = json.loads((self.root / "documents" / (id + ".json")).read_text(encoding="utf-8"))
+        library = getattr(self, "library", None)
+        named = library.name_of(id) if library else None
+        if named:
+            doc["name"] = named      # runs, searches and exports carry the name the person gave the file in the library
+        return doc
 
     def import_file(self, path, ocr=False):
         doc = import_document(path, self.root / "models" / "docling", ocr=ocr)
@@ -947,7 +962,8 @@ class Studio:
                     runs[job["document_id"]] = runs.get(job["document_id"], 0) + 1
             return self.library.listing(runs)
         if method == 'library_rename':
-            return self.library.rename(p['id'], p.get('name'))
+            self.library.rename(p['id'], p.get('name'))
+            return self._rename_runs(p['id'])
         if method == 'library_remove':
             return self.library.hide(p['id'])
         if method == 'group_save':

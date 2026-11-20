@@ -88,10 +88,29 @@ def test_files_can_be_renamed_and_removed_without_losing_the_source(studio, tmp_
     studio.call("library_remove", {"id": doc["id"]})
     listing = studio.call("library")
     assert listing["files"] == [] and listing["groups"][0]["id"] == group["id"] and listing["groups"][0]["files"] == []
-    assert studio.call("document", {"id": doc["id"]})["name"] == "story.txt"       # saved runs can still open it
+    assert studio.call("document", {"id": doc["id"]})["name"] == "Chapter one"     # saved runs can still open it, under the name they were shown with
     again = Studio(tmp_path)
     try:
         assert again.call("library")["files"] == []
+    finally:
+        again.close()
+
+
+def test_runs_show_the_library_name_before_and_after_a_rename(studio, tmp_path):
+    doc = text_doc(studio, "pride-and-prejudice.txt", ["One."])
+    studio.call("library")                                                          # the library indexes the new file
+    loaded = studio._document(doc["id"])
+    before = studio.new_job(DEFAULT_CONFIG, loaded, chunks_for(loaded, "paragraphs", 1), {"name": "Test"}, tmp_path / "none")
+    assert before["document_name"] == "pride-and-prejudice.txt"
+    studio.call("library_rename", {"id": doc["id"], "name": "Pride and Prejudice"})
+    renamed = studio._document(doc["id"])
+    after = studio.new_job(DEFAULT_CONFIG, renamed, chunks_for(renamed, "paragraphs", 1), {"name": "Test"}, tmp_path / "none")
+    assert {j["document_name"] for j in studio.call("history")} == {"Pride and Prejudice"}
+    assert after["document_name"] == "Pride and Prejudice"
+    studio.close()
+    again = Studio(tmp_path)
+    try:
+        assert {j["document_name"] for j in again.call("history")} == {"Pride and Prejudice"}
     finally:
         again.close()
 

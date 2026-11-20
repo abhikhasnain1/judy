@@ -144,6 +144,12 @@ class FileLibrary:
             self._entry(id)['name'] = name
             self._write()
 
+    def name_of(self, id):
+        """The name this file has in the library, if it was given one there; None otherwise."""
+        with self.lock:
+            entry = self.files.get(id)
+            return entry.get('name') if entry and not entry.get('combined') else None
+
     def hide(self, id):
         with self.lock:
             self._entry(id)['hidden'] = True
