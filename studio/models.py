@@ -146,6 +146,33 @@ def item_config(config, item):
     return {**config, 'examples': [e for e in config['examples'] if e['id'] != exclude]}
 
 
+def _patches_as_linear(self, hidden_states):
+    import torch
+    weight = self.proj.weight
+    flat = hidden_states.reshape(-1, weight[0].numel()).to(weight.dtype)
+    return torch.nn.functional.linear(flat, weight.reshape(weight.shape[0], -1), self.proj.bias)
+
+
+def fast_patch_embeds(model):
+    """Qwen-style vision encoders cut an image into patches with a Conv3d whose kernel equals its stride. That is
+    the same sum as a matrix multiply over each flattened patch, but on PyTorch 2.9 the bfloat16 Conv3d runs about
+    10,000 times slower (99 of 102 seconds per painting for GLiClass Vision 2B on an RTX 5080). Results match to
+    bfloat16 rounding. Returns how many encoders were changed."""
+    if model is None or not hasattr(model, 'modules'):
+        return 0
+    import types
+    import torch
+    changed = 0
+    for module in model.modules():
+        proj = getattr(module, 'proj', None)
+        if (type(module).__name__.endswith('VisionPatchEmbed') and isinstance(proj, torch.nn.Conv3d)
+                and tuple(proj.kernel_size) == tuple(proj.stride) and tuple(proj.padding) == (0, 0, 0)
+                and tuple(proj.dilation) == (1, 1, 1) and proj.groups == 1):
+            module.forward = types.MethodType(_patches_as_linear, module)
+            changed += 1
+    return changed
+
+
 class ItemScoring:
     batching = None   # {'enabled', 'size', 'max_diff', 'reason'} once known
 
@@ -300,6 +327,7 @@ class ModelManager(ItemScoring):
             if not getattr(self.model, 'hf_device_map', None):
                 self.model.to(device)
             self.pipeline = pipeline('zero-shot-classification', model=self.model, tokenizer=self.tokenizer, device=device, **parameters.get('pipeline', {}))
+        fast_patch_embeds(self.model)
         self.device = device
         self.info, self.adapter, self.preference = info, adapter, preference
         self.limit = min(info['limit'], int(parameters.get('pipeline', {}).get('max_length', info['limit'])))
