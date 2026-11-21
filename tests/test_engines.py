@@ -345,30 +345,28 @@ def test_studio_judges_through_worker_and_pause_stops_quickly(tmp_path, service)
         studio.close()
 
 
-def test_vision_patch_embeds_run_as_a_matrix_multiply_with_the_same_result():
+def test_patch_cutting_conv3d_runs_as_a_matrix_multiply_whatever_the_model_calls_it():
     import torch
     from studio.models import fast_patch_embeds
 
-    class Qwen3_5VisionPatchEmbed(torch.nn.Module):     # the shape of the Qwen vision encoders' patch cutter
-        def __init__(self):
+    class PatchEmbed(torch.nn.Module):     # Qwen2-VL's name for its patch cutter; other models use other names
+        def __init__(self, bias):
             super().__init__()
-            self.in_channels, self.temporal_patch_size, self.patch_size, self.embed_dim = 3, 2, 4, 8
-            k = [2, 4, 4]
-            self.proj = torch.nn.Conv3d(3, 8, kernel_size=k, stride=k, bias=True)
+            self.proj = torch.nn.Conv3d(3, 8, kernel_size=[2, 4, 4], stride=[2, 4, 4], bias=bias)
 
         def forward(self, x):
-            x = x.view(-1, self.in_channels, self.temporal_patch_size, self.patch_size, self.patch_size)
-            return self.proj(x.to(self.proj.weight.dtype)).view(-1, self.embed_dim)
+            return self.proj(x.view(-1, 3, 2, 4, 4)).view(-1, 8)
 
-    class Other(torch.nn.Module):                         # a Conv3d that is not a patch cutter is left alone
-        def __init__(self):
-            super().__init__()
-            self.proj = torch.nn.Conv3d(3, 8, kernel_size=3, padding=1)
-
-    model = torch.nn.ModuleDict({'visual': Qwen3_5VisionPatchEmbed(), 'other': Other()})
-    patches = torch.randn(10, 3 * 2 * 4 * 4)
-    before = model['visual'](patches)
-    assert fast_patch_embeds(model) == 1
-    assert 'forward' not in vars(model['other'])
-    assert torch.allclose(model['visual'](patches), before, atol=1e-5)
+    model = torch.nn.ModuleDict({'with_bias': PatchEmbed(True), 'without_bias': PatchEmbed(False),
+                                 'padded': torch.nn.Conv3d(3, 8, kernel_size=3, padding=1),          # not a patch cutter
+                                 'strided': torch.nn.Conv3d(3, 8, kernel_size=4, stride=2)})          # nor this
+    patches, clip = torch.randn(10, 3 * 2 * 4 * 4), torch.randn(2, 3, 4, 8, 8)
+    before = {k: model[k](patches) for k in ('with_bias', 'without_bias')}
+    clip_before = model['with_bias'].proj(clip)
+    assert fast_patch_embeds(model) == 2
+    assert 'forward' not in vars(model['padded']) and 'forward' not in vars(model['strided'])
+    for k in before:
+        assert torch.allclose(model[k](patches), before[k], atol=1e-5)
+    assert torch.allclose(model['with_bias'].proj(clip), clip_before, atol=1e-5)    # a clip larger than one patch convolves as before
+    assert fast_patch_embeds(model) == 0                                             # loading twice changes nothing more
     assert fast_patch_embeds(None) == 0

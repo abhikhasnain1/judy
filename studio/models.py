@@ -146,29 +146,33 @@ def item_config(config, item):
     return {**config, 'examples': [e for e in config['examples'] if e['id'] != exclude]}
 
 
-def _patches_as_linear(self, hidden_states):
+def _conv3d_by_patch(self, x):
+    """A Conv3d handed whole patches, each exactly its kernel's size, is a matrix multiply over each flattened patch.
+    Anything else, such as a video clip larger than the kernel, runs as the ordinary convolution."""
     import torch
-    weight = self.proj.weight
-    flat = hidden_states.reshape(-1, weight[0].numel()).to(weight.dtype)
-    return torch.nn.functional.linear(flat, weight.reshape(weight.shape[0], -1), self.proj.bias)
+    weight = self.weight
+    if x.dim() == 5 and tuple(x.shape[2:]) == tuple(self.kernel_size) and x.shape[1] == self.in_channels:
+        out = torch.nn.functional.linear(x.reshape(x.shape[0], -1).to(weight.dtype), weight.reshape(weight.shape[0], -1), self.bias)
+        return out.view(x.shape[0], weight.shape[0], 1, 1, 1)
+    return torch.nn.Conv3d.forward(self, x)
 
 
 def fast_patch_embeds(model):
-    """Qwen-style vision encoders cut an image into patches with a Conv3d whose kernel equals its stride. That is
-    the same sum as a matrix multiply over each flattened patch, but on PyTorch 2.9 the bfloat16 Conv3d runs about
-    10,000 times slower (99 of 102 seconds per painting for GLiClass Vision 2B on an RTX 5080). Results match to
-    bfloat16 rounding. Returns how many encoders were changed."""
+    """Vision encoders in the Qwen-VL family and others (GLM-4V, EXAONE, MiniMax VL, custom-code models) cut an image
+    into patches with a Conv3d whose kernel equals its stride. On PyTorch 2.9 that bfloat16 Conv3d runs about 10,000
+    times slower than the same sum done as a matrix multiply (99 of 102 seconds per painting for GLiClass Vision 2B on
+    an RTX 5080). Every such Conv3d in the model, whatever its parts are called, takes the matrix multiply when it is
+    given single patches. Results match to bfloat16 rounding. Returns how many convolutions were changed."""
     if model is None or not hasattr(model, 'modules'):
         return 0
     import types
     import torch
     changed = 0
     for module in model.modules():
-        proj = getattr(module, 'proj', None)
-        if (type(module).__name__.endswith('VisionPatchEmbed') and isinstance(proj, torch.nn.Conv3d)
-                and tuple(proj.kernel_size) == tuple(proj.stride) and tuple(proj.padding) == (0, 0, 0)
-                and tuple(proj.dilation) == (1, 1, 1) and proj.groups == 1):
-            module.forward = types.MethodType(_patches_as_linear, module)
+        if (isinstance(module, torch.nn.Conv3d) and tuple(module.kernel_size) == tuple(module.stride)
+                and tuple(module.padding) == (0, 0, 0) and tuple(module.dilation) == (1, 1, 1)
+                and module.groups == 1 and 'forward' not in vars(module)):
+            module.forward = types.MethodType(_conv3d_by_patch, module)
             changed += 1
     return changed
 
