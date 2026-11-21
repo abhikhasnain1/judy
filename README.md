@@ -24,7 +24,7 @@ Judy is not a full analysis suite. It assumes your data is ready and gets you fr
 
 ## Download and install
 
-1. Go to [Releases](../../releases) and download both files of the latest version: `Judy-Setup-<version>.exe` and `Judy-Setup-<version>-1.bin`. Keep them in the same folder.
+1. Go to [Releases](../../releases) and download every file of the latest version: `Judy-Setup-<version>.exe` and its `.bin` parts (about 3 GB in all). Keep them in the same folder.
 2. Run `Judy-Setup-<version>.exe`. Windows may say it protected your PC, because the installer isn't signed yet. Choose **More info**, then **Run anyway**.
 3. Choose where to install Judy and where to keep your data. If you install Judy to a folder of your own, such as `D:\Judy`, your files, results, models and exports all stay in that folder.
 
