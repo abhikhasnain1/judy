@@ -153,7 +153,7 @@ In {{files|Files}}, choose **Import files** and the kind of file. Everything is 
 | Video frames | MP4, MOV, MKV, AVI, WebM, M4V | One video, up to 2,000 frames |
 | Audio | WAV, MP3, M4A, AAC, FLAC, OGG, Opus, WMA, AIFF, and the sound of a video | Up to 500 files |
 
-The menu also has **Paste text**, for typing or pasting up to 5 million characters, and **Sample story**, a short text to try Judy with.
+The menu also has **Paste text**, for typing or pasting up to 5 million characters, and **Sample story**, Edgar Allan Poe's "The Tell-Tale Heart" (1843, public domain), to try Judy with.
 
 ## Documents
 PDFs are read by a document reader that needs a one-time download. Choose **Download PDF reader** in {{models|Models}} first. Turn on **Read scanned pages with OCR** for scanned pages without a text layer. OCR text can contain small mistakes, and they carry through to anything a model reads.
@@ -910,7 +910,10 @@ Installs to Program Files, and the standard install for your account, keep data 
 Judy uses an NVIDIA graphics card when one is available, and the computer's processor otherwise. Everything works without a graphics card, but large models are much slower.
 
 ## Your data
-Uninstalling keeps your files, results and downloaded models. Delete the data folder yourself to remove them. See [[privacy|Privacy and your data]].`},
+Uninstalling keeps your files, results and downloaded models. Delete the data folder yourself to remove them. See [[privacy|Privacy and your data]].
+
+## Licenses
+Judy is free software under the MIT License. The open-source parts it includes, the models it downloads, and the public-domain material shown in this guide are listed in **THIRD-PARTY-NOTICES.md** in the folder where Judy is installed.`},
 {id: 'shortcuts', group: 'Reference', title: 'Keyboard shortcuts', body: `
 | Keys | Action |
 | --- | --- |
