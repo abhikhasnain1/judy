@@ -1115,10 +1115,10 @@ class Studio:
         if method == "sample":
             path = self.app_root / "sample.txt"
             doc = import_document(str(path), self.root / "models" / "docling")
-            return self.save_document(assemble("The last ferry.txt", doc["blocks"][1:]))
+            return self.save_document(assemble("The Tell-Tale Heart.txt", doc["blocks"][1:]))
         if method == "example":
             doc = import_document(str(self.app_root / "sample.txt"), self.root / "models" / "docling")
-            return assemble("The last ferry", doc["blocks"][1:])
+            return assemble("The Tell-Tale Heart", doc["blocks"][1:])
         if method == "document":
             return self._document(p["id"])
         if method == "preview":

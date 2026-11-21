@@ -1,9 +1,9 @@
-# Build: python -m PyInstaller NarrativeStudio.spec --distpath AppBuild --workpath <scratch>
+﻿# Build: python -m PyInstaller Judy.spec --distpath <dist folder> --workpath <build folder>
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
 
 root = Path(SPECPATH)
-datas = [(str(root / 'ui'), 'ui'), (str(root / 'vendor'), 'vendor'), (str(root / 'sample.txt'), '.')]
+datas = [(str(root / 'ui'), 'ui'), (str(root / 'vendor'), 'vendor'), (str(root / 'sample.txt'), '.'), (str(root / 'LICENSE'), '.'), (str(root / 'THIRD-PARTY-NOTICES.md'), '.')]
 binaries = []
 hiddenimports = ['download_models', 'PySide6.QtMultimedia', 'scipy.signal', 'accelerate', 'pysbd', 'charset_normalizer', 'transformers.models.qwen3_5',
                  'transformers.models.deberta_v2', 'transformers.models.rt_detr', 'transformers.models.rt_detr_v2',

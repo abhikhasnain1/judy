@@ -1,4 +1,4 @@
-# Packaged PyInstaller builds (multi-GB, rebuilt from Judy.spec)
+﻿# Packaged PyInstaller builds (multi-GB, rebuilt from Judy.spec)
 /App/
 /App 02/
 /Judy/
@@ -19,3 +19,7 @@ venv/
 
 # UI build
 ui-build/node_modules/
+
+# Editor settings
+/.vscode/
+/.idea/

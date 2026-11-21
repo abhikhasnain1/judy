@@ -197,7 +197,7 @@ $('libRemove').onclick = () => guarded(async () => {
 $('libImportToggle').onclick = event => { event.stopPropagation(); $('libImportMenu').hidden = !$('libImportMenu').hidden; };
 $('libraryStudio').addEventListener('click', event => { if (!event.target.closest('#libImportMenu')) $('libImportMenu').hidden = true; });
 $('libImportMenu').innerHTML = LIB_IMPORTS.map(([kind, name, hint]) => `<button data-import="${kind}"><strong>${name}</strong><small>${hint}</small></button>`).join('') +
-  '<button data-import="paste"><strong>Paste text</strong><small>Type or paste directly</small></button><button data-import="sample"><strong>Sample story</strong><small>Try Judy with a short text</small></button>';
+  '<button data-import="paste"><strong>Paste text</strong><small>Type or paste directly</small></button><button data-import="sample"><strong>Sample story</strong><small>The Tell-Tale Heart · Edgar Allan Poe, 1843</small></button>';
 $('libImportMenu').onclick = event => {
   const kind = event.target.closest('[data-import]')?.dataset.import;
   if (!kind) return;
