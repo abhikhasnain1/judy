@@ -1,4 +1,24 @@
 'use strict';
+// ECharts 6.1: a canvas chart that can't finish painting in one frame queues the rest for the next frame, and that
+// queued paint doesn't check whether the chart was disposed meanwhile. Judy disposes every chart when you switch runs
+// or change the layout, so the late paint found an empty painter and threw "Cannot read properties of null (reading
+// 'layerStack')". The first chart made patches the shared painter so a disposed one skips the late paint.
+(()=>{
+  const echarts=window.echarts;
+  if(!echarts||echarts.__judyDisposedPaintGuard)return;
+  const init=echarts.init;
+  echarts.init=function(...args){
+    const chart=init.apply(this,args);
+    const painter=chart.getZr?.().painter,proto=painter&&Object.getPrototypeOf(painter);
+    if(proto&&!Object.prototype.hasOwnProperty.call(proto,'__judyGuarded')&&typeof proto._paintList==='function'){
+      const paint=proto._paintList;
+      proto._paintList=function(...a){if(!this._i)return;return paint.apply(this,a);};
+      proto.__judyGuarded=true;
+    }
+    return chart;
+  };
+  echarts.__judyDisposedPaintGuard=true;
+})();
 window.VIZ=(()=>{
 const PALETTES=window.JUDY_PALETTES;
 const TYPES={area:{name:'Trajectory',description:'Score through the sequence',span:8,height:300},radial:{name:'Orbit',description:'Sequence clockwise · radius = score',span:4,height:300},stream:{name:'Probability river',description:'All label probabilities · stacked to 100%',span:6,height:260},heatmap:{name:'Probability matrix',description:'Each item × each label',span:6,height:260},ridge:{name:'Ridges',description:'Score distribution within each winning label',span:4,height:260},distribution:{name:'Distribution',description:'Items per score interval',span:4,height:260},scatter:{name:'Certainty map',description:'Score × top-label probability',span:4,height:260},ranked:{name:'Ranked lollipops',description:'Highest scores',span:6,height:300},delta:{name:'Changes',description:'Difference from the previous item',span:6,height:300},cumulative:{name:'Percentile curve',description:'Cumulative share at or below each score',span:4,height:260},transitions:{name:'Label transitions',description:'Directed changes between consecutive items',span:4,height:260},treemap:{name:'Label landscape',description:'Area = share of winning labels',span:4,height:260},timeline:{name:'Source timeline',description:'Every item in order, colored by label',span:12,height:220,extra:true},ribbon:{name:'Run ribbons',description:'Each run’s label for every item, stacked',span:12,height:220,extra:true},overlay:{name:'Run overlay',description:'Scores from several runs on one chart',span:6,height:260,extra:true},tagtrack:{name:'Tag timeline',description:'Which tags apply to each item, in order',span:12,height:240,extra:true},tagbars:{name:'Tag frequency',description:'How many items carry each tag',span:6,height:260,extra:true},cooccur:{name:'Tag pairs',description:'How often two tags appear together',span:6,height:260,extra:true},tagcount:{name:'Tags per item',description:'How many tags items usually carry',span:4,height:260,extra:true}};
