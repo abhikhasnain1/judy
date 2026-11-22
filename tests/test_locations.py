@@ -89,6 +89,7 @@ def test_a_blocked_path_counts_as_not_writable(tmp_path):
     assert can_write(tmp_path / "ok") and not can_write(tmp_path / "file" / "inside")
 
 
+@pytest.mark.api_engines_off      # the folder must start empty, with no settings file
 def test_the_write_check_leaves_nothing_behind(tmp_path):
     assert can_write(tmp_path) and list(tmp_path.iterdir()) == []
 
