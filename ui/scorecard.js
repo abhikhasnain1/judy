@@ -93,7 +93,7 @@ async function showScoreCheck(kind, id) {
 function renderScoreCheck() {
   scoreDispose();
   const s = board.check;
-  $('scoreMain').innerHTML = `<header class="sc-head"><div><h3 title="${esc(s.names.join(', '))}">${esc(s.names.join(', '))}</h3><p>${esc(s.source)} · ${s.findings.toLocaleString()} found</p></div></header><div class="sc-check"><section class="sc-card sc-ask">${scoreAsk(s)}</section><aside class="sc-card sc-est">${scoreEstimate(s)}</aside></div>`;
+  $('scoreMain').innerHTML = `<header class="sc-head"><div><h3 title="${esc(s.names.join(', '))}">${esc(s.names.join(', '))}</h3><p>${esc(s.source)} · ${s.findings.toLocaleString()} found items</p></div></header><div class="sc-check"><section class="sc-card sc-ask">${scoreAsk(s)}</section><aside class="sc-card sc-est">${scoreEstimate(s)}</aside></div>`;
   drawScoreCurve(s);
   const listed = board.searches.find(x => x.id === s.id);
   if (listed && listed.checked !== s.checked) { listed.checked = s.checked; renderScoreSide(); }
@@ -103,7 +103,7 @@ function scoreAsk(s) {
   const item = s.item;
   if (!s.findings) return '<h4>Nothing to check</h4><p class="sc-empty">This search did not find anything.</p>';
   const undo = `<button class="rs-action" id="scoreUndo" ${board.marks.length ? '' : 'disabled'}>Undo<kbd>Z</kbd></button>`;
-  if (!item) return `<h4>Sample finished</h4><p class="sc-empty">You checked findings at every confidence level. The estimate on this page uses all of them.</p><div class="sc-buttons">${undo}</div>`;
+  if (!item) return `<h4>Sample finished</h4><p class="sc-empty">You checked found items at every confidence level. The estimate on this page uses all of them.</p><div class="sc-buttons">${undo}</div>`;
   let media;
   if (item.image) {
     const [x, y, right, bottom] = item.box;
@@ -113,18 +113,18 @@ function scoreAsk(s) {
 }
 function scoreEstimate(s) {
   const share = s.goal ? Math.min(100, s.checked / s.goal * 100) : 0, now = s.current;
-  const stat = now?.right != null ? `<div class="sc-stat"><b>About ${scorePct(now.right)}</b><span>of findings are right at your ${scorePct(s.cutoff)} cutoff, give or take ${Math.max(1, Math.round(now.margin * 100))} points.</span></div>` : `<div class="sc-stat"><b>Not known yet</b><span>Keep checking. Judy needs a few answers at every confidence level.</span></div>`;
+  const stat = now?.right != null ? `<div class="sc-stat"><b>About ${scorePct(now.right)}</b><span>of found items are right at your ${scorePct(s.cutoff)} cutoff, give or take ${Math.max(1, Math.round(now.margin * 100))} points.</span></div>` : `<div class="sc-stat"><b>Not known yet</b><span>Keep checking. Judy needs a few answers at every confidence level.</span></div>`;
   const best = s.suggested, same = best && Math.abs(best.cutoff - s.cutoff) < .005;
-  const advice = s.need ? `<p class="sc-note">Check ${s.need} more to get a suggested cutoff.</p>` : best ? `<div class="sc-suggest"><p>${same ? `Your cutoff already reaches ${scorePct(s.target)} right.` : `A ${scorePct(best.cutoff)} cutoff should make about ${scorePct(best.right)} of findings right and keep about ${scorePct(best.kept)} of the correct ones.`}</p>${same ? '' : `<button class="rs-action main" id="scoreApply" data-cutoff="${best.cutoff}">Use ${scorePct(best.cutoff)} cutoff</button>`}</div>` : s.curve.some(p => p.right == null) ? '<p class="sc-note">Keep checking to fill in every confidence level.</p>' : `<p class="sc-note">No cutoff reaches ${scorePct(s.target)} right in this sample.</p>`;
+  const advice = s.need ? `<p class="sc-note">Check ${s.need} more to get a suggested cutoff.</p>` : best ? `<div class="sc-suggest"><p>${same ? `Your cutoff already reaches ${scorePct(s.target)} right.` : `A ${scorePct(best.cutoff)} cutoff should make about ${scorePct(best.right)} of found items right and keep about ${scorePct(best.kept)} of the correct ones.`}</p>${same ? '' : `<button class="rs-action main" id="scoreApply" data-cutoff="${best.cutoff}">Use ${scorePct(best.cutoff)} cutoff</button>`}</div>` : s.curve.some(p => p.right == null) ? '<p class="sc-note">Keep checking to fill in every confidence level.</p>' : `<p class="sc-note">No cutoff reaches ${scorePct(s.target)} right in this sample.</p>`;
   const kinds = s.kinds.filter(k => k.checked).map(k => `<tr><td>${esc(k.name)}</td><td>${k.right.toLocaleString()} of ${k.checked.toLocaleString()}</td></tr>`).join('');
-  return `<div class="sc-progress"><span>${s.checked.toLocaleString()} of ${s.goal.toLocaleString()} checked</span><div class="find-progress" role="progressbar" aria-label="Checked" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(share)}"><b style="width:${share}%"></b></div></div>${stat}${advice}${s.curve.some(p => p.right != null) ? '<div class="sc-chart" id="scoreCurve" role="img" aria-label="How the share of right findings changes with the cutoff"></div>' : ''}${kinds ? `<div class="sc-wrap"><table class="sc-table"><thead><tr><th scope="col">Kind</th><th scope="col">Right in your checks</th></tr></thead><tbody>${kinds}</tbody></table></div>` : ''}<p class="sc-note">This shows how many findings are right. It can't show what the model missed.</p>`;
+  return `<div class="sc-progress"><span>${s.checked.toLocaleString()} of ${s.goal.toLocaleString()} checked</span><div class="find-progress" role="progressbar" aria-label="Checked" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(share)}"><b style="width:${share}%"></b></div></div>${stat}${advice}${s.curve.some(p => p.right != null) ? '<div class="sc-chart" id="scoreCurve" role="img" aria-label="How the share of right found items changes with the cutoff"></div>' : ''}${kinds ? `<div class="sc-wrap"><table class="sc-table"><thead><tr><th scope="col">Kind</th><th scope="col">Right in your checks</th></tr></thead><tbody>${kinds}</tbody></table></div>` : ''}<p class="sc-note">This shows how many found items are right. It can't show what the model missed.</p>`;
 }
 function drawScoreCurve(s) {
   const host = $('scoreCurve');
   if (!host) return;
   const t = scoreTokens(), points = s.curve.filter(p => p.right != null), colors = VIZ.optionColors({mode: 'categories', options: [{label: 'right'}, {label: 'kept'}]}, state.global.palette, state.global.theme);
   const line = (name, field, color) => ({name, type: 'line', data: points.filter(p => p[field] != null).map(p => [p.cutoff * 100, p[field] * 100]), symbol: 'circle', symbolSize: 8, lineStyle: {color, width: 2}, itemStyle: {color, borderColor: t.panel, borderWidth: 2}});
-  const series = [line('Findings that are right', 'right', colors[0]), line('Correct findings kept', 'kept', colors[1])];
+  const series = [line('Found items that are right', 'right', colors[0]), line('Correct items kept', 'kept', colors[1])];
   series[0].markLine = {silent: true, symbol: 'none', label: {show: false}, lineStyle: {color: t.muted, type: 'dashed', width: 1}, data: [{xAxis: s.cutoff * 100}]};
   scoreDraw(host, {animation: false, grid: {left: 46, right: 12, top: 50, bottom: 40}, legend: {top: 0, left: 0, itemWidth: 14, itemHeight: 8, textStyle: {color: t.muted, fontSize: 11}},
     tooltip: {trigger: 'axis', confine: true, backgroundColor: t.panel, borderColor: t.line, textStyle: {color: t.text, fontSize: 12}, valueFormatter: v => Math.round(v) + '%', axisPointer: {lineStyle: {color: t.line}}},
