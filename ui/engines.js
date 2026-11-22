@@ -203,3 +203,59 @@ resultsSummary = function () {
   const how = fidelitySummary(state.job?.results || []);
   return engineResultsSummaryBase() + (how ? `<span class="hint">Scored by ${esc(how)}</span>` : '');
 };
+
+// --- API engines are off until the person turns them on ---------------------------------------------
+// The backend refuses to list, add or start an API engine while the setting is off (studio/network.py); this explains
+// why in the API tab, and shows existing API engines as off.
+const apiEnginesOn = () => state.settings?.api_engines === true;
+async function setApiEngines(on) {
+  state.settings.api_engines = on;
+  await api('settings', {value: state.settings});
+  modelSource('endpoint');
+  renderModels();
+  notify(on ? 'API engines are on.' : 'API engines are off. Everything stays on this computer.');
+}
+function apiEnginesPanel() {
+  let panel = $('apiEnginesGate');
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = 'apiEnginesGate';
+    $('endpointModelField').before(panel);
+  }
+  panel.className = apiEnginesOn() ? 'api-gate on' : 'api-gate';
+  panel.innerHTML = apiEnginesOn()
+    ? `<p>API engines are on. A hosted service receives the items you judge with it.</p><button class="text-button" id="apiEnginesOff">Turn off</button>`
+    : `<strong>API engines are off</strong>
+       <p>Judy keeps everything on this computer. API engines let it use models that run as a service instead: a hosted API, such as OpenRouter or Google, or a program on this computer, such as Ollama.</p>
+       <p>A hosted service receives the items you judge, and any labelled examples sent with them. Before each engine's first use, Judy still shows what it will send and asks.</p>
+       <button class="secondary" id="apiEnginesOn">Turn on API engines</button>`;
+  $('apiEnginesOn')?.addEventListener('click', () => guarded(() => setApiEngines(true)));
+  $('apiEnginesOff')?.addEventListener('click', () => guarded(() => setApiEngines(false)));
+  return panel;
+}
+const gateSourceBase = modelSource;
+modelSource = function (source) {
+  gateSourceBase(source);
+  const endpoint = source === 'endpoint', panel = apiEnginesPanel();
+  panel.hidden = !endpoint;
+  const off = endpoint && !apiEnginesOn(), nameField = $('customModelName').closest('label');
+  if (off) {
+    $('endpointModelField').hidden = true;
+    $('adapterSupport').innerHTML = '';
+  }
+  $('addModelBtn').hidden = off;
+  if (nameField) nameField.hidden = off;
+};
+const gateCardsBase = renderModels;
+renderModels = function () {
+  gateCardsBase();
+  if (apiEnginesOn()) return;
+  for (const button of $('modelCards').querySelectorAll('[data-load]')) {
+    const m = modelInfo(button.dataset.load);
+    if (!m?.network) continue;
+    button.disabled = true;
+    button.title = 'API engines are off. Turn them on in Add a model → API.';
+    const note = button.closest('.model-card')?.querySelector('.model-actions small');
+    if (note) note.textContent = 'Off';
+  }
+};

@@ -97,7 +97,7 @@ class ClaimChecks:
                 library.append((doc, found, chunks))
         if not library:
             raise ValueError("These files have no text to check against.")
-        update(message="Finding evidence")
+        update(message="Finding passages")
         queries = studio.models.embed("text", claims, query=True)
         update(done=0, total=len(claims) * EVIDENCE, message="Loading the model")
         studio._load_for(base)

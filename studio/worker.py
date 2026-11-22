@@ -80,6 +80,9 @@ class Engines:
 
     def _engine(self, adapter):
         kind = {"systemone": "endpoint", "openai": "chat"}.get(adapter, "local")
+        if kind != "local":
+            from .network import require_api_engines
+            require_api_engines(self.root.parent)       # the worker's root is the data folder's models folder
         if kind not in self.engines:
             if kind == "endpoint":
                 from .endpoint import SystemOneEndpoint

@@ -111,7 +111,7 @@ Each worked example uses real, openly licensed material and shows what Judy foun
 
 - [[case-tension|Tension in The War of the Worlds]]: a public-domain novel judged with a ranked rubric, then searched by meaning.
 - [[case-complaints|Sorting vehicle complaints]]: 1,457 complaints filed with the US road safety agency, sorted by two models and checked against the official coding.
-- [[case-challenger|Checking the Challenger report]]: claims checked against the official accident report, and how to read the evidence.
+- [[case-challenger|Checking the Challenger report]]: claims checked against the official accident report, and how to read the passages.
 - [[case-sherlock|People and places in Sherlock Holmes]]: finding the people, places and dates in a story collection.
 - [[case-pictures|Pictures, video and sound]]: finding animals and vehicles in national park photos, following a rocket launch frame by frame, and sorting field recordings.
 
@@ -283,6 +283,9 @@ Batch runs have their own setting, **Teach models with my labels**, which is off
 
 Models are only downloaded when you choose **Download**. After that the button reads **Load** and then **Use**. **Unload from memory** frees the graphics card for something else.
 
+## Your first model
+When Judy starts without a model of its own, it offers two ways to get one. **Let Judy choose** checks this computer's graphics card, memory and free disk space, and suggests the model that will run best: KnowLine 4B on a graphics card with 12 GB or more, GLiClass Vision 2B with 8 GB or more, and otherwise GLiClass Edge, which runs well without a graphics card. The check happens on this computer and nothing is sent anywhere. **Choose a model yourself** opens the model library.
+
 ## How fast is it?
 Speed depends on the model, your graphics card and the length of each item. In the worked examples, GLiClass Edge sorted 1,457 complaints in 27 seconds, while KnowLine 4B took about half a second per passage of a novel. A trial always reports the speed it measured and estimates the full run.
 
@@ -418,7 +421,7 @@ The workspace is a grid of up to 24 cards. Each card shows your results in a dif
 ## A card's buttons
 From left to right, a card's header has:
 - **Grip:** drag to move the card, or use the arrow keys.
-- **Info:** what the card shows, how to read it and one finding from this run.
+- **Info:** what the card shows, how to read it and one observation from this run.
 - **Labels:** turn axes, values and the legend on or off.
 - **Card theme:** fix this card to light or dark.
 - **Card palette:** give this card its own colors.
@@ -428,7 +431,7 @@ From left to right, a card's header has:
 
 Drag a card's edge or corner to resize it. Cards snap to whole columns and full rows, up to 4 rows tall.
 
-![A card's info panel explains the chart and adds one finding from this run.](card-info)
+![A card's info panel explains the chart and adds one observation from this run.](card-info)
 
 ## Layout
 Open **Layout** to choose **Cards per row** (1 to 6) and **Row height** (Compact, Medium or Tall). Choosing a number of cards per row makes every card one column wide again. Numbers the window is too narrow for are greyed out.
@@ -622,20 +625,20 @@ A box is the model's best guess, so check a sample before relying on counts. The
 Choose a text or data file, type up to 20 kinds separated by commas, and select **Find in text**. Short, general names work best. GLiNER Medium runs on this computer and needs a one-time download of about 745 MB. Text is read paragraph by paragraph, and data one record at a time.
 
 ## Reading the results
-Each finding has a confidence score. **Confidence cutoff** starts at 50% and can go from 20% to 95%. Move it to show more or fewer without searching again. Select a kind of thing to show or hide it.
+Each marked item has a confidence score. **Confidence cutoff** starts at 50% and can go from 20% to 95%. Move it to show more or fewer without searching again. Select a kind of thing to show or hide it.
 
 **Most mentioned** lists the 100 things found most often. Select one to read only the passages that contain it, and **Show all passages** to go back.
 
 ## Using the results
-**Keep these passages as a file** adds the passages to your library. **Export CSV** and **Export JSON** save the findings at the current cutoff, with some words of context around each. The Most mentioned filter does not change what is kept or exported.
+**Keep these passages as a file** adds the passages to your library. **Export CSV** and **Export JSON** save the marked items at the current cutoff, with some words of context around each. The Most mentioned filter does not change what is kept or exported.
 
-A finding is the model's best guess, so check a sample before relying on counts. In the Sherlock Holmes example, "sir" and "my companion" were found as people. They are, but you may not want to count them.`},
+Each marked item is the model's best guess, so check a sample before relying on counts. In the Sherlock Holmes example, "sir" and "my companion" were found as people. They are, but you may not want to count them.`},
 {id: 'claims', group: 'Finding and checking', title: 'Checking claims', body: `
 {{claims|Check claims against your files}} to see what your own documents say about a statement.
 
 ![Six claims checked against the Challenger accident report. Each verdict shows the passages it rests on.](check-claims)
 
-Type up to 20 claims, one per line, and choose the text files to check them against. Choose the model that reads the evidence under **Model that reads the evidence**. Claim checking also needs a one-time 134 MB download.
+Type up to 20 claims, one per line, and choose the text files to check them against. Choose the model that reads the passages under **Model that reads the passages**. Claim checking also needs a one-time 134 MB download.
 
 ## How it works
 For each claim, Judy finds the 8 passages closest in meaning across your files. A passage is three paragraphs. The model then reads each passage and decides whether it supports the claim, contradicts it, or is unrelated. A passage counts only when the model is at least 60% sure.
@@ -645,10 +648,10 @@ For each claim, Judy finds the 8 passages closest in meaning across your files. 
 | Supported | At least one passage clearly backs the claim, and none clearly goes against it. |
 | Contradicted | At least one passage clearly goes against the claim, and none clearly backs it. |
 | Conflicting | Passages clearly point both ways. Read them side by side. |
-| Not found | No passage was clear either way. The evidence may be missing or worded very differently. |
+| Not found | No passage was clear either way. The relevant passages may be missing or worded very differently. |
 
-## Read the evidence
-A verdict describes your files. It does not prove that a claim is true in the world, and a model can misread a passage. Each verdict shows its strongest passages with their page numbers, and **Show all passages read** shows the rest. See [[case-challenger|Checking the Challenger report]] for a verdict that went wrong and how the evidence shows it.
+## Read the passages
+A verdict describes your files. It does not prove that a claim is true in the world, and a model can misread a passage. Each verdict shows its strongest passages with their page numbers, and **Show all passages read** shows the rest. See [[case-challenger|Checking the Challenger report]] for a verdict that went wrong and how the passages show it.
 
 The last 50 checks are kept under **Earlier checks**. **Export CSV** saves every verdict with its passages. An online model sends up to 8 passages per claim to its service, and Judy asks first.`},
 {id: 'map', group: 'Finding and checking', title: 'The similarity map', body: `
@@ -707,7 +710,7 @@ Judy draws no conclusion from fewer than 10 labelled items. It names a leader on
 **Label more items** opens [[smart-labelling|Smart labelling]], and **Export CSV** saves the figures.
 
 ## Found items
-Select an object or text search and mark a sample of its findings **Right** or **Wrong**. The sample covers every confidence level. After 20 checks Judy estimates how many findings are right at each cutoff and suggests one that keeps about 80% right. Its **Use cutoff** button applies it to the search.
+Select an object or text search and mark a sample of its found items **Right** or **Wrong**. The sample covers every confidence level. After 20 checks Judy estimates how many found items are right at each cutoff and suggests one that keeps about 80% right. Its **Use cutoff** button applies it to the search.
 
 | Key | Action |
 | --- | --- |
@@ -716,14 +719,14 @@ Select an object or text search and mark a sample of its findings **Right** or *
 | S | Can't tell |
 | Z | Undo |
 
-Spot checks show how many findings are right. They can't show what the model missed.`},
+Spot checks show how many found items are right. They can't show what the model missed.`},
 {id: 'rubric-testing', group: 'Finding and checking', title: 'Testing a rubric', body: `
 {{rubric-test|Test a rubric}} on a small sample before a long run. Judy points out wording that may cause trouble, and nothing is saved as a run.
 
 Choose the rubric and version, a file, a sample of 10, 30 or 50 items, and up to 3 models on this computer. Text is sampled paragraph by paragraph, without examples.
 
 ## What it looks for
-Findings are marked **Fix**, **Look** or **Note**.
+Issues are marked **Fix**, **Look** or **Note**.
 - **Overlapping labels:** the model could not choose between two answers.
 - **Unused or rare labels:** an answer was never or seldom given. The sample may not contain it, so check before removing it.
 - **One answer for everything:** the rubric may not separate your items.
@@ -800,7 +803,7 @@ KnowLine scored 58 rather than 66, because the 8 labels it was given as examples
 ## Improving the rubric
 [[rubric-testing|Testing the rubric]] on 30 complaints with both models flagged that "Body and other" and "Engine and powertrain" overlap, and that "Air bags and seat belts" was rarely chosen in the sample. A sharper description of where one category ends and the next begins is the next step.
 
-![The rubric test's findings.](rubric-test)
+![The rubric test's issues.](rubric-test)
 
 [[smart-labelling|Smart labelling]] then brought up the complaints where the two models disagreed. One of the first was a complaint whose whole summary was "Out side of charlotte North Carolina", which no model could place. Some disagreements are about the data, not the models.
 
@@ -820,7 +823,7 @@ The similarity map placed complaints about the same problem together, without be
 
 **Material:** the Report of the Presidential Commission on the Space Shuttle Challenger Accident, Volume 1, a 261-page scanned report with an OCR text layer. Judy read it in about 20 seconds.
 
-**Model:** KnowLine 4B reads the evidence.
+**Model:** KnowLine 4B reads the passages.
 
 ![Six claims checked against the report.](check-claims)
 
@@ -834,7 +837,7 @@ The similarity map placed complaints about the same problem together, without be
 ## One sentence taken for the whole story
 The report clearly says engineers raised concerns about the O-rings in cold weather, and a supporting passage from page 148 was found. But the strongest passage, from page 92, says that "no concerns were expressed about the O-rings" at a NASA management meeting that afternoon. That is true of that meeting. The same passage goes on to describe the Thiokol engineers meeting about the cold, but the model weighed the first sentence more heavily. Because one passage clearly contradicted the claim, the verdict became Contradicted.
 
-The quoted passages and their page numbers make this easy to spot, which is why every verdict shows its evidence.
+The quoted passages and their page numbers make this easy to spot, which is why every verdict shows its passages.
 
 ## Lessons
 - Read the passages behind every verdict before you rely on it.
@@ -854,7 +857,7 @@ Then [[objects|Find objects]] looked for "person, bus, car, bison, elk, bird, ro
 
 ![A Yellowstone traffic jam. Judy boxed the bus and seven cars, but at the default 40% cutoff it missed the bison beside the road.](find-objects)
 
-The bison by the road are a useful lesson. At 40% the model only reported what it was fairly sure of. Lowering the **Confidence cutoff** shows weaker findings, including some mistakes, so check a few pictures at each setting.
+The bison by the road are a useful lesson. At 40% the model only reported what it was fairly sure of. Lowering the **Confidence cutoff** shows less certain matches, including some mistakes, so check a few pictures at each setting.
 
 ## Video: following a launch frame by frame
 **Material:** NASA's tracking shot of the Artemis I launch, imported with a frame every 3 seconds, which gave 114 frames.
@@ -885,18 +888,18 @@ Most clips of each recording got the same answer, so the timeline shows clear bl
 ## What Judy found
 - Holmes is mentioned most, followed by Watson, Baker Street and London.
 - Characters from single stories, such as Lord St. Simon, Miss Hunter and Irene Adler, show which stories they belong to.
-- Some findings are words like "sir" and "my companion". They refer to people, but you may want to leave them out of counts.
+- Some marked words are like "sir" and "my companion". They refer to people, but you may want to leave them out of counts.
 
 Select a name under **Most mentioned** to read only the passages that contain it.
 
-![All findings in the stories, before filtering.](find-in-text-all)`},
+![Everything marked in the stories, before filtering.](find-in-text-all)`},
 // --- Reference --------------------------------------------------------------------------------------
 {id: 'privacy', group: 'Reference', title: 'Privacy and your data', body: `
 Your files, rubrics, labels and results are stored on this computer in Judy's data folder. Unless you chose another folder during setup, it is **%LOCALAPPDATA%\\Judy\\data**. Uninstalling Judy keeps it.
 
-Local engines process everything on this computer. Models are downloaded only when you ask for them, from the model's public page.
+Your files and results never leave your computer. Judy goes online only to download the models you choose, from each model's public page, and it works fully offline after that. It sends no usage statistics.
 
-An online engine sends the items you judge to the service you added, along with any labelled examples. Judy tells you what will be sent and asks first, once per session for each engine, and again if the examples change. A service on this computer, such as Ollama, is treated the same way.
+API engines, which use a model running as a service, are off until you turn them on in {{models|Models}} → **API**. A hosted service then receives the items you judge, along with any labelled examples. Judy tells you what will be sent and asks first, once per session for each engine, and again if the examples change. A service on this computer, such as Ollama, is treated the same way. Turn API engines off again at any time in the same place.
 
 Your API key is sent only to that service. It is stored in Judy's data folder on this computer without encryption, and it is never written into runs or exports.`},
 {id: 'installing', group: 'Reference', title: 'Installing and updating', body: `
@@ -975,7 +978,7 @@ Judy is free software under the MIT License. The open-source parts it includes, 
 | Batch | Many runs queued together. |
 | Engine | A model or service that scores items. |
 | Example | One of your labelled items sent to the model as guidance. |
-| Cutoff | The probability a tag or finding must reach to count. |
+| Cutoff | The probability a tag or found item must reach to count. |
 | Card | One chart or view on the workspace. |
 | Palette | The set of colors charts use. |
 | Agreement | How often two runs, or a run and your labels, give the same answer. |

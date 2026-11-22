@@ -7,3 +7,10 @@
 .endpoint-presets{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 10px}
 .endpoint-presets[hidden]{display:none}
 #endpointModelHint{overflow-wrap:anywhere}
+.api-gate{border:1px solid var(--line);border-radius:10px;padding:14px 14px 12px;margin:2px 0 14px;background:var(--field);font-size:11px;line-height:1.55}
+.api-gate strong{display:block;font-size:12px;margin-bottom:6px}
+.api-gate p{margin:0 0 8px;color:var(--muted)}
+.api-gate .secondary{margin-top:6px}
+.api-gate.on{display:flex;align-items:center;gap:10px;padding:9px 12px}
+.api-gate.on p{margin:0;flex:1}
+.api-gate[hidden]{display:none}

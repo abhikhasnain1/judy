@@ -13,6 +13,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from .network import require_api_engines
 from .documents import assemble, chunks_for, import_document
 from .models import EXAMPLE_ADAPTERS, MODELS, TAG_ADAPTERS, ModelManager
 from .worker import WorkerModels, WorkerStopped
@@ -24,7 +25,7 @@ from .mentions import MentionFinder
 from .safe_files import replace_file
 from .scorecard import Scorecard
 from .rubric_test import RubricTests
-from .catalog import registry, register, installed, list_api_models, public, ADAPTERS, EMBEDDERS
+from .catalog import registry, register, installed, list_api_models, public, ADAPTERS, CATALOG, EMBEDDERS
 from . import database, tags as tagging
 from .audio import import_audio
 from .batch import BatchQueue
@@ -946,10 +947,13 @@ class Studio:
             self.models.unload()
             return True
         if method == 'list_api_models':
+            require_api_engines(self.root)
             return list_api_models(p.get('url'), p.get('api_key'))
         if method == 'register_model':
             if self.active():
                 raise ValueError('Wait for the current operation to finish.')
+            if p.get('source') == 'endpoint':
+                require_api_engines(self.root)
             return register(self.root / 'models', p)
         if method == 'import_images':
             return self.save_document(import_images(p['paths'], self.root / 'media'))
@@ -1194,6 +1198,9 @@ class Studio:
             return True
         if method == "setup":
             return self.setup(p["key"])
+        if method == "recommend_model":
+            from .recommend import recommend, system_profile
+            return recommend(system_profile(self.root), CATALOG)
         raise ValueError("Unknown operation.")
 
     def close(self):

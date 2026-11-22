@@ -258,14 +258,14 @@ class SpotChecks:
         finder, field, _ = self._finder(kind)
         finder._meta(id)
         if key not in {f["key"] for f in self._found(finder, field, id)}:
-            raise ValueError("That finding is no longer part of this search.")
+            raise ValueError("That item is no longer part of this search.")
         checks = self._saved(kind, id)
         if payload.get("undo"):
             checks.pop(key, None)
         elif payload.get("right") in (True, False, None):
             checks[key] = payload.get("right")
         else:
-            raise ValueError("Mark this finding right or wrong.")
+            raise ValueError("Mark this item right or wrong.")
         self._write(kind, id, checks)
         return self.state({"kind": kind, "id": id})
 
