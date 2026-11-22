@@ -36,6 +36,22 @@ function contrastOf(a,b){const x=luminanceOf(a),y=luminanceOf(b);return (Math.ma
 function strongStep(ramp,bg){const last=ramp.at(-1);if(!/^#[0-9a-f]{6}/i.test(bg||'')||contrastOf(last,bg)>=2.2)return last;return ramp.reduce((best,c)=>contrastOf(c,bg)>contrastOf(best,bg)?c:best,last);}
 function contrastInk(hex){const rgb=hex.replace('#','').match(/../g).map(v=>{const n=parseInt(v,16)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;});return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722>.3?'#17242B':'#FFFFFF';}
 function rowsFor(card,job){return job.results.filter(r=>r.index>=Math.max(0,card.start-1)&&(!card.end||r.index<card.end));}
+// Sequence charts draw slice averages once a run has more items than the chart has room for: thousands of marks
+// cost seconds to draw and can't be told apart anyway. Counts, shares and means elsewhere still use every item.
+const BIN_LIMIT={area:2000,stream:1500,heatmap:800,radial:720,timeline:1500};
+const binCache=new WeakMap();
+function binRows(rows,limit,job){const size=Math.ceil(rows.length/limit),k=job.config.options.length,out=[];
+ for(let s=0;s<rows.length;s+=size){const slice=rows.slice(s,s+size),m=slice.length,probs=Array(k).fill(0),votes=Array(k).fill(0);let score=0,scored=0,certainty=0;
+  for(const r of slice){for(let j=0;j<k;j++)probs[j]+=(r.probabilities?.[j]||0)/m;votes[r.label_index]++;certainty+=r.certainty/m;if(r.score!==null&&r.score!==undefined){score+=r.score;scored++;}}
+  const mid=slice[Math.floor(m/2)];out.push({...mid,probabilities:probs,label_index:votes.indexOf(Math.max(...votes)),certainty,score:scored?score/scored:null,_bin:{from:slice[0].index,to:slice[m-1].index,count:m}});}
+ return out;}
+// The certainty map shows each item's own position, so large runs draw an even sample of real items instead of averages.
+const SAMPLE_LIMIT={scatter:4000};
+function plotRows(card,job){const rows=rowsFor(card,job),limit=BIN_LIMIT[card.type],sample=SAMPLE_LIMIT[card.type];
+ if(sample&&rows.length>sample){const step=rows.length/sample;return Array.from({length:sample},(_,i)=>rows[Math.floor(i*step)]);}
+ if(!limit||rows.length<=limit)return rows;
+ let cache=binCache.get(job.results);if(!cache){cache=new Map();binCache.set(job.results,cache);}
+ const key=[card.type,card.start,card.end,job.results.length].join('|');if(!cache.has(key))cache.set(key,binRows(rows,limit,job));return cache.get(key);}
 function metric(row,job){return job.config.mode==='ordinal'?row.score:row.certainty*100;}
 function labelColor(index,list,total){return list[Math.round(index*(list.length-1)/Math.max(1,total-1))];}
 const paletteOf=key=>PALETTES[key]||PALETTES.aurora;
@@ -53,9 +69,9 @@ function optionColors(cfg,key,mode='dark',reverse=false){const k=cfg.options.len
 function previewColors(key,mode,kind){if(paletteOf(key).group==='judy')return swatches(key,mode);return kind!=='ordinal'?categorySet(key,mode).slice(0,7):rampSet(key,mode);}
 function describe(card,job){const category=job.config.mode==='categories';if(!category)return TYPES[card.type].description;return ({area:'Top-label probability through the sequence',radial:'Sequence clockwise · radius = certainty',ridge:'Certainty distribution by winning category',distribution:'Items per certainty interval',scatter:'Certainty × category',ranked:'Highest top-label probabilities',delta:'Change in top-label probability',cumulative:'Cumulative share at or below each certainty'})[card.type]||TYPES[card.type].description;}
 /* A dashed line at the selected item, on charts that run through the items in order. */
-function focusMark(card,job){const index=api.focus;const rows=rowsFor(card,job);if(index===null||index===undefined)return {data:[]};const at=rows.findIndex(r=>r.index===index);if(at<0)return {data:[]};const category=['timeline','ribbon','tagtrack'].includes(card.type);return {silent:true,symbol:'none',animation:false,label:{show:false},lineStyle:{color:theme(card,api.global).text,width:1.5,type:'dashed',opacity:.75},data:[{xAxis:category?at:job.chunks[index].position}]};}
+function focusMark(card,job){const index=api.focus;const rows=plotRows(card,job);if(index===null||index===undefined)return {data:[]};const at=rows.findIndex(r=>r._bin?index>=r._bin.from&&index<=r._bin.to:r.index===index);if(at<0)return {data:[]};const category=['timeline','ribbon','tagtrack'].includes(card.type);return {silent:true,symbol:'none',animation:false,label:{show:false},lineStyle:{color:theme(card,api.global).text,width:1.5,type:'dashed',opacity:.75},data:[{xAxis:category?at:job.chunks[index].position}]};}
 function make(card,job,global,exporting=false){api.global=global;
- const rows=rowsFor(card,job),cfg=job.config,k=cfg.options.length,cs=colors(card,global),t=theme(card,global),ordinal=cfg.mode==='ordinal',metricName=ordinal?'Score':'Certainty',vals=rows.map(r=>metric(r,job)),labels=cfg.options.map(o=>o.label),paletteKey=card.palette==='global'?global.palette:card.palette,themeMode=t.light?'light':'dark',optionCols=optionColors(cfg,paletteKey,themeMode,card.reverse),col=i=>optionCols[i],ramp=rampSet(paletteKey,themeMode),strong=strongStep(ramp,t.bg),n=rows.length;if(card.reverse)ramp.reverse();
+ const rows=plotRows(card,job),cfg=job.config,k=cfg.options.length,cs=colors(card,global),t=theme(card,global),ordinal=cfg.mode==='ordinal',metricName=ordinal?'Score':'Certainty',vals=rows.map(r=>metric(r,job)),labels=cfg.options.map(o=>o.label),paletteKey=card.palette==='global'?global.palette:card.palette,themeMode=t.light?'light':'dark',optionCols=optionColors(cfg,paletteKey,themeMode,card.reverse),col=i=>optionCols[i],ramp=rampSet(paletteKey,themeMode),strong=strongStep(ramp,t.bg),n=rows.length;if(card.reverse)ramp.reverse();
  const font=Math.max(11,card.fontSize), esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const gradient=(color,opacity=card.fill)=>new echarts.graphic.LinearGradient(0,0,0,1,[{offset:0,color:alpha(color,opacity)},{offset:1,color:alpha(color,0)}]);
  const axis=(type,name)=>({type,name:card.axes?name:'',nameTextStyle:{fontFamily:'Manrope',fontSize:font-1,color:t.muted,padding:[0,0,3,0]},axisLabel:{show:card.axes,color:t.muted,fontFamily:'Manrope',fontSize:font-1,hideOverlap:true,margin:12,showMinLabel:true,showMaxLabel:true},axisLine:{show:false},axisTick:{show:false},splitLine:{show:card.grid,lineStyle:{color:t.grid,type:'dashed'}}});
@@ -68,7 +84,7 @@ function make(card,job,global,exporting=false){api.global=global;
  }else if(card.type==='radial'){
   const data=rows.map((r,i)=>({name:labels[r.label_index],value:vals[i],_row:r,itemStyle:{color:col(r.label_index),opacity:card.opacity}}));
   option.polar={radius:[Math.max(48,card.innerRadius)+'%','80%'],center:['50%','45%']};option.angleAxis={type:'category',data:rows.map(r=>'#'+(r.index+1)),startAngle:-card.rotation,clockwise:true,axisLine:{show:false},axisTick:{show:false},axisLabel:{show:card.labels,color:t.muted,fontSize:font-2,interval:Math.max(0,Math.floor(n/12))}};option.radiusAxis={min:0,max:100,axisLine:{show:false},axisTick:{show:false},axisLabel:{show:false},splitLine:{show:card.grid,lineStyle:{color:t.grid}}};option.series=labels.map((name,j)=>({name,type:'bar',coordinateSystem:'polar',data:data.map((d,i)=>({...d,value:rows[i].label_index===j?d.value:null})),barGap:'-100%',barCategoryGap:card.gap+'%',roundCap:true,itemStyle:{color:col(j)}}));
-  const mean=n?vals.reduce((a,b)=>a+b,0)/n:0;option.graphic=[{id:'orbit-value',type:'text',left:'center',top:'35%',silent:true,style:{text:mean.toFixed(1),font:'650 26px Manrope',fill:t.text}},{id:'orbit-label',type:'text',left:'center',top:'48%',silent:true,style:{text:'Mean '+metricName.toLowerCase(),font:'10px Manrope',fill:t.muted}}];
+  const every=rows.some(r=>r._bin)?rowsFor(card,job):rows,mean=every.length?every.reduce((a,r)=>a+metric(r,job),0)/every.length:0;option.graphic=[{id:'orbit-value',type:'text',left:'center',top:'35%',silent:true,style:{text:mean.toFixed(1),font:'650 26px Manrope',fill:t.text}},{id:'orbit-label',type:'text',left:'center',top:'48%',silent:true,style:{text:'Mean '+metricName.toLowerCase(),font:'10px Manrope',fill:t.muted}}];
  }else if(card.type==='stream'){
   xy();option.yAxis.name=card.axes?'Probability %':'';option.series=labels.map((label,j)=>({name:label,type:'line',stack:'probability',symbol:'none',smooth:card.smooth,lineStyle:{width:.5,color:col(j)},itemStyle:{color:col(j)},areaStyle:{color:col(j),opacity:card.opacity},data:rows.map(r=>({value:[job.chunks[r.index].position,r.probabilities[j]*100],_row:r}))}));
  }else if(card.type==='heatmap'){
@@ -170,7 +186,7 @@ function orbitGeometry(option,card,width,height,titleSpace=0){
  if(!card.labels){option.graphic=[];return;}const current=option.graphic||[];
  option.graphic=[{...(current.find(g=>g.id==='orbit-value')||{}),id:'orbit-value',type:'text',left:'center',top:cy-size*.7,style:{...(current.find(g=>g.id==='orbit-value')?.style||{}),font:`650 ${size}px Manrope`}},{...(current.find(g=>g.id==='orbit-label')||{}),id:'orbit-label',type:'text',left:'center',top:cy+size*.55,style:{...(current.find(g=>g.id==='orbit-label')?.style||{}),font:`${Math.max(8,Math.min(10,inner*.22))}px Manrope`}}];
 }
-const api={PALETTES,tagsOf,focusMark,compareStore,focus:null,swatches,TYPES,defaults,defaultCards,make,orbitGeometry,colors,theme,describe,rowsFor,metric,labelColor,alpha,categorySet,rampSet,rampAt,categoryIndices,optionColors,previewColors};
+const api={PALETTES,tagsOf,focusMark,compareStore,focus:null,swatches,TYPES,defaults,defaultCards,make,orbitGeometry,colors,theme,describe,rowsFor,plotRows,metric,labelColor,alpha,categorySet,rampSet,rampAt,categoryIndices,optionColors,previewColors};
 return api;
 })();
 

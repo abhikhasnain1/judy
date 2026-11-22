@@ -390,3 +390,24 @@ def test_run_labels_match_items_and_flag_examples(tmp_path):
     await_status(studio, rerun["id"], {"complete"})
     assert studio.call("run_labels", {"id": rerun["id"]}) == {"items": [], "total": 0}
     studio.close()
+
+
+def test_chunk_pages_match_a_full_scan_and_stay_fast_on_long_documents():
+    import random
+    import time as clock
+
+    def scan(doc, chunk):
+        return sorted({b["page"] for b in doc["blocks"] if b.get("page") is not None and b["start"] < chunk["end"] and b["end"] > chunk["start"]})
+
+    rng = random.Random(3)
+    doc = assemble("paged.txt", [{"text": " ".join(["word"] * rng.randint(1, 40)), "page": i // 3 + 1} for i in range(600)])
+    for unit, size in (("paragraphs", 1), ("paragraphs", 7), ("words", 50), ("estimated_pages", 1)):
+        chunks = chunks_for(doc, unit, size)
+        assert [c["pages"] for c in chunks] == [scan(doc, c) for c in chunks], (unit, size)
+    shuffled = {**doc, "blocks": list(reversed(doc["blocks"]))}          # out-of-order blocks fall back to the full scan
+    chunks = chunks_for(shuffled, "words", 50)
+    assert [c["pages"] for c in chunks] == [scan(shuffled, c) for c in chunks]
+    big = assemble("long.txt", [{"text": f"Passage {i}.", "page": i // 40} for i in range(30000)])
+    started = clock.perf_counter()
+    assert len(chunks_for(big, "paragraphs", 1)) == 30000
+    assert clock.perf_counter() - started < 3            # was about 13 s when every chunk scanned every block
