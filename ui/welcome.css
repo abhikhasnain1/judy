@@ -1,0 +1,26 @@
+.welcome-models{width:780px;max-width:94vw;padding:30px 30px 20px}
+.welcome-head{display:flex;align-items:center;gap:16px;margin-bottom:24px}
+.welcome-head .judy-eyes{width:62px;height:62px;flex-shrink:0;overflow:visible}
+.welcome-head h2{font-size:26px;font-weight:750;letter-spacing:-.8px}
+.welcome-head p{margin-top:5px;color:var(--muted);font-size:13px;line-height:1.5}
+.welcome-options{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.welcome-card{display:flex;flex-direction:column;gap:10px;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--field)}
+.welcome-card h3{font-size:16px;font-weight:700;letter-spacing:-.3px}
+.welcome-card>p{color:var(--muted);font-size:12px;line-height:1.6;flex:1}
+.welcome-icon{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);color:var(--accent)}
+.welcome-icon svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.welcome-card .primary,.welcome-card .secondary{margin-top:4px}
+.welcome-result{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.welcome-result[hidden]{display:none}
+.welcome-specs{font-size:11px;color:var(--muted);line-height:1.5}
+.welcome-pick strong{display:block;font-size:14px}
+.welcome-pick small{display:block;font-size:10px;color:var(--muted);margin-top:3px}
+.welcome-pick p,.welcome-also p{font-size:11px;line-height:1.55;margin-top:6px}
+.welcome-also{border-top:1px solid var(--line);padding-top:8px}
+.welcome-also .text-button{color:var(--accent);font-size:11px;padding:4px 0}
+.welcome-also .text-button.chosen{color:var(--text)}
+.welcome-problem{font-size:12px;line-height:1.55;color:#B32B4A}
+:root:not(.light) .welcome-problem,body:not(.light) .welcome-problem{color:#EF8A9B}
+.welcome-foot{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:18px}
+.welcome-foot small{font-size:10px;color:var(--muted);line-height:1.5}
+@media (max-width:720px){.welcome-options{grid-template-columns:1fr}}
