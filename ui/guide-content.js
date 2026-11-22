@@ -507,7 +507,10 @@ Tag runs add **Tag cutoffs**. See [[tags|Multi-tagging]].
 | Score | On a ranked rubric, the average level weighted by probability, scaled from 0 to 100. |
 | Position | How far through the source an item is, from 0% to 100%. |
 
-High certainty means the model was confident. It does not prove the model was correct, so check samples against your own judgment. The [[scorecard|Model scorecard]] measures how often a model's confidence can be believed.`},
+High certainty means the model was confident. It does not prove the model was correct, so check samples against your own judgment. The [[scorecard|Model scorecard]] measures how often a model's confidence can be believed.
+
+## Large runs
+When a run has more items than a chart has room to show, some charts draw averages over short stretches of the source instead of every item. The Trajectory, Probability river and Source timeline do this above 1,500 to 2,000 items, the Probability matrix above 800 and the Orbit above 720. Point at one of these marks to see which items it covers. The Certainty map shows an even sample of 4,000 items. Counts, shares, means and exports always use every item.`},
 {id: 'database', group: 'Reading results', title: 'The Database', body: `
 {{database|Open the Database}} to compare up to 8 saved runs.
 
