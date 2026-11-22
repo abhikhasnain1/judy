@@ -33,8 +33,14 @@ if "--download" in sys.argv:
     root = sys.argv[sys.argv.index("--root") + 1]
     download(key, root)
     sys.exit(0)
-os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
-                  HF_HOME=str(DATA / "models" / "download-cache"), DO_NOT_TRACK="1", TOKENIZERS_PARALLELISM="false")
+# Judy works offline: libraries never look things up online or send usage statistics. Model downloads run in their
+# own process (--download above), which is the only place these are lifted.
+os.environ.update(HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1", HF_DATASETS_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
+                  HF_HOME=str(DATA / "models" / "download-cache"), DO_NOT_TRACK="1", GRADIO_ANALYTICS_ENABLED="False",
+                  TOKENIZERS_PARALLELISM="false")
+# The window is a built-in Chromium. Its background networking (prefetching, pings, component updates) has no use here.
+_quiet = "--disable-background-networking --disable-component-update --no-pings --dns-prefetch-disable --disable-features=NetworkPrediction"
+os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "") + " " + _quiet).strip()
 if "--worker" in sys.argv:
     # Model worker process (see studio/worker.py). Models never load in the window's process.
     from studio.worker import serve
