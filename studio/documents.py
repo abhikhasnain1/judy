@@ -109,13 +109,26 @@ def chunks_for(doc, unit="paragraphs", size=1):
     else:
         raise ValueError("Unknown chunk unit.")
     result = []
+    blocks = doc["blocks"]
+    in_order = all(blocks[k]["start"] <= blocks[k + 1]["start"] for k in range(len(blocks) - 1))
+    first = 0      # chunks run in document order, so the first block that can overlap only ever moves forward
     for i in range(0, len(units), size):
         start, end = units[i][0], units[min(i + size, len(units)) - 1][1]
         while start < end and text[start].isspace():
             start += 1
         while end > start and text[end - 1].isspace():
             end -= 1
-        pages = sorted({b["page"] for b in doc["blocks"] if b.get("page") is not None and b["start"] < end and b["end"] > start})
+        if in_order:
+            while first < len(blocks) and blocks[first]["end"] <= start:
+                first += 1
+            pages, cursor = set(), first
+            while cursor < len(blocks) and blocks[cursor]["start"] < end:
+                if blocks[cursor].get("page") is not None and blocks[cursor]["end"] > start:
+                    pages.add(blocks[cursor]["page"])
+                cursor += 1
+            pages = sorted(pages)
+        else:
+            pages = sorted({b["page"] for b in blocks if b.get("page") is not None and b["start"] < end and b["end"] > start})
         if end > start:
             result.append({"index": len(result), "start": start, "end": end, "text": text[start:end],
                            "pages": pages, "words": len(text[start:end].split()), "position": round(100 * start / max(1, len(text)), 3)})
