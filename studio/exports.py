@@ -29,7 +29,8 @@ def package(job, cards, global_theme, root, include_data=True, include_source=Tr
         raise ValueError('Select 1–24 cards.')
     result = {'schema': 'judy.cards/v1', 'title': job['config']['name'], 'cards': copy.deepcopy(cards),
               'theme': copy.deepcopy(global_theme), 'model': job.get('model_name', job['config']['model']),
-              'configuration': copy.deepcopy(job['config']), 'tag_cutoffs': copy.deepcopy(job.get('tag_cutoffs') or {}), 'chunks': [], 'results': []}
+              'configuration': copy.deepcopy(job['config']), 'tag_cutoffs': copy.deepcopy(job.get('tag_cutoffs') or {}), 'chunks': [], 'results': [],
+              'source_name': job.get('document_name')}
     indices = {r['index'] for c in cards for r in job['results']
                if r['index'] >= max(0, c.get('start', 1)-1) and (not c.get('end') or r['index'] < c['end'])}
     if include_data:
@@ -42,9 +43,22 @@ def package(job, cards, global_theme, root, include_data=True, include_source=Tr
                 if c.get('image'):
                     c['image'] = media_uri(root, c['image'])
             else:
-                c = {k: v for k, v in c.items() if k in ('index', 'position', 'timestamp', 'frame', 'pages')}
+                kept = {k: v for k, v in c.items() if k in ('index', 'position', 'timestamp', 'frame', 'pages')}
+                # Charts can run along a date or number field and name items by a field; keep only those fields.
+                fields = chart_fields(cards)
+                if fields and c.get('records'):
+                    kept['records'] = [{'fields': {k: v for k, v in (r.get('fields') or {}).items() if k in fields or DATE_FIELD.search(k)}} for r in c['records'][:1]]
+                c = kept
             result['chunks'][i] = c
     return result
+
+
+DATE_FIELD = re.compile(r'date|year|time|day|issued|published|when', re.I)
+
+
+def chart_fields(cards):
+    names = {v[6:] for c in cards for v in (c.get('xMode'), c.get('itemNames')) if isinstance(v, str) and v.startswith('field:')}
+    return names or {'*auto*'}
 
 
 def csv_data(data):
