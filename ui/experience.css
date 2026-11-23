@@ -12,3 +12,4 @@ textarea::placeholder,input::placeholder{color:var(--muted);opacity:.7}#instruct
 @media(max-width:1100px){.import-layout{grid-template-columns:225px minmax(0,1fr);gap:18px}.import-preview{padding:16px}.chunk-explorer{grid-template-columns:215px minmax(0,1fr);gap:18px}}
 @media(prefers-reduced-motion:reduce){.eyelid{animation:none}.viz-card,.class-row{transition:none}}
 [hidden]{display:none!important}
+#chunkSize{height:34px;padding-top:0;padding-bottom:0}#chunkSlider{margin-left:0;margin-right:0;width:100%}

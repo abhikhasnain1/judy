@@ -76,3 +76,4 @@
 .context-source .audio-clip{height:100%;grid-template-rows:1fr}.context-source .audio-wave{height:100%;min-height:50px}
 @media(max-width:1120px){.lib-columns{grid-template-columns:170px minmax(0,1fr) 240px}}
 @media(max-width:880px){.lib-columns{grid-template-columns:150px minmax(0,1fr)}.lib-pick{grid-column:1/-1;max-height:42vh;border-left:0;border-top:1px solid var(--line)}.lib-columns{grid-template-rows:minmax(0,1fr) auto}}
+#libSearch{height:34px;padding-top:0;padding-bottom:0}.lib-sort{min-height:34px;align-items:center}#libSelectAll{min-height:34px}
