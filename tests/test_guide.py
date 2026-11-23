@@ -93,3 +93,45 @@ def test_import_formats_match_the_code(text):
     for name in ("WAV", "MP3", "M4A", "AAC", "FLAC", "OGG", "Opus", "WMA", "AIFF"):
         assert name in text
     assert {".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma", ".aiff"} <= audio.AUDIO_EXTENSIONS
+
+
+def test_every_card_has_two_worked_examples_with_pictures(guide):
+    for kind in card_types():
+        examples = guide["cards"][kind].get("examples", [])
+        assert len(examples) >= 2, f"{kind} needs two examples"
+        for e in examples:
+            assert e["title"] and e["question"] and len(e["why"]) > 60, (kind, e["title"])
+            for theme in ("dark", "light"):
+                assert (ROOT / "ui" / "wiki" / f"{e['picture']}-{theme}.webp").exists(), (kind, e["picture"], theme)
+    pictures = [e["picture"] for c in guide["cards"].values() for e in c.get("examples", [])]
+    assert len(pictures) == len(set(pictures)), "each example has its own picture"
+
+
+FEATURE_GROUPS = {"Your material", "Rubrics and labels", "Judging", "Reading results", "Finding and checking"}
+# Every control that opens a tool, mapped to the article that teaches it with worked examples.
+TOOL_ARTICLES = {
+    "importBtn": "importing", "viewFilesBtn": "files", "modelBtn": "models", "inspectChunksBtn": "chunks",
+    "trialBtn": "trials", "compareBtn": "comparing-engines", "askBtn": "questions", "batchBtn": "batch",
+    "historyBtn": "judging", "layoutMenuBtn": "workspace", "itemsBtn": "items-table", "databaseBtn": "database",
+    "paletteBtn": "palettes", "exportSettingsBtn": "exports", "exportGridBtn": "exports", "searchBtn": "search",
+    "objectBtn": "objects", "mentionBtn": "mentions", "claimBtn": "claims", "mapBtn": "map", "smartBtn": "smart-labelling",
+    "scoreBtn": "scorecard", "testBtn": "rubric-testing", "commandsBtn": "shortcuts",
+}
+
+
+def test_every_feature_has_two_worked_examples_with_pictures(guide):
+    articles = {a["id"]: a for a in guide["articles"]}
+    html = (ROOT / "ui" / "index.html").read_text(encoding="utf-8")
+    for control, article in TOOL_ARTICLES.items():
+        assert f'id="{control}"' in html, control
+        assert article in articles, article
+    must = {a["id"] for a in guide["articles"] if a["group"] in FEATURE_GROUPS} - {"reading-numbers"}
+    for aid in must | set(TOOL_ARTICLES.values()):
+        examples = articles[aid].get("examples", [])
+        assert len(examples) >= 2, f"{aid} needs two worked examples"
+        for e in examples:
+            assert e["title"] and e["task"] and len(e["why"]) > 60, (aid, e["title"])
+            for theme in ("dark", "light"):
+                assert (ROOT / "ui" / "wiki" / f"{e['picture']}-{theme}.webp").exists(), (aid, e["picture"], theme)
+    pictures = [e["picture"] for a in guide["articles"] for e in a.get("examples", [])]
+    assert len(pictures) == len(set(pictures)), "each feature example needs its own picture"
