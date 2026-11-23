@@ -62,9 +62,9 @@ function drawHtmlCard(c) {
   host.classList.add('html-card');
   ({source: drawSource, gallery: drawGallery, reader: drawReader, across: drawAcross})[c.type](c, host);
 }
-function distribution(row, cfg, colors) {
-  const on = isTagged(cfg) ? VIZ.tagsOf(row, state.job) : [row.label_index];
-  return row.probabilities.map((p, i) => `<div class="sc-bar${on.includes(i) ? ' top' : ''}"><span title="${esc(cfg.options[i].label)}">${esc(cfg.options[i].label)}</span><div><i style="width:${p * 100}%;background:${colors[i]}"></i></div><b>${(p * 100).toFixed(1)}%</b></div>`).join('');
+function distribution(row, cfg, colors, tags = null) {
+  const on = tags || (isTagged(cfg) ? VIZ.tagsOf(row, state.job) : [row.label_index]), names = VIZ.labelNames(cfg, state.global);
+  return row.probabilities.map((p, i) => `<div class="sc-bar${on.includes(i) ? ' top' : ''}"><span title="${esc(cfg.options[i].label)}">${esc(names[i])}</span><div><i style="width:${p * 100}%;background:${colors[i]}"></i></div><b>${(p * 100).toFixed(1)}%</b></div>`).join('');
 }
 function drawSource(c, host) {
   const row = focusRow(), job = state.job, chunk = job.chunks[row.index], position = job.results.indexOf(row), colors = cardColors(c), key = [job.id, row.index, cardMode(c), colors.join(), JSON.stringify(job.tag_cutoffs || {})].join(':');
@@ -77,7 +77,7 @@ function drawSource(c, host) {
 }
 function stopIfLeaving(host) { if (clipPlaying && host.contains(clipPlaying)) stopClip(); }
 function drawGallery(c, host) {
-  const job = state.job, colors = cardColors(c), labels = job.config.options, limit = c.galleryLimit || GALLERY_STEP;
+  const job = state.job, colors = cardColors(c), labels = job.config.options.map((o, i) => ({...o, label: VIZ.labelNames(job.config, state.global)[i]})), limit = c.galleryLimit || GALLERY_STEP;
   const tagged = isTagged(job.config), has = (r, i) => tagged ? VIZ.tagsOf(r, job).includes(i) : r.label_index === i;
   const counts = labels.map((_, i) => job.results.filter(r => has(r, i)).length);
   let rows = job.results.filter(r => c.galleryLabel === undefined || has(r, c.galleryLabel));
@@ -97,20 +97,22 @@ function bindFocus(c, host) {
   box.onkeydown = event => { if ((event.key === 'Enter' || event.key === ' ') && event.target.dataset.focus !== undefined) { event.preventDefault(); event.target.click(); } };
 }
 function drawReader(c, host) {
-  const job = state.job, colors = cardColors(c), rows = job.results.slice(0, READER_LIMIT), top = host.querySelector('.card-scroll')?.scrollTop || 0;
-  host.innerHTML = `<div class="sr-text card-scroll">${rows.map(r => { const tagged = isTagged(job.config), on = tagged ? VIZ.tagsOf(r, job) : [r.label_index]; return `<mark tabindex="0" role="button" data-focus="${r.index}" class="${r.index === state.focusIndex ? 'selected' : ''}${on.length ? '' : ' untagged'}" style="--mark:${colors[on[0] ?? 0]}" title="${tagged ? esc(on.map(i => job.config.options[i].label).join(', ') || 'No tags') : `${esc(job.config.options[r.label_index].label)} · ${(r.certainty * 100).toFixed(0)}%`}">${esc(job.chunks[r.index].text)}</mark>`; }).join(' ')}${job.results.length > READER_LIMIT ? `<p class="sr-more">Showing the first ${READER_LIMIT.toLocaleString()} of ${job.results.length.toLocaleString()} items.</p>` : ''}</div>
-    <div class="sr-key">${job.config.options.map((o, i) => `<span><b style="background:${colors[i]}"></b>${esc(o.label)}</span>`).join('')}</div>`;
+  const job = state.job, colors = cardColors(c), names = VIZ.labelNames(job.config, state.global), range = VIZ.rowsFor(c, job), rows = range.slice(0, READER_LIMIT), first = !host.querySelector('.card-scroll'), top = host.querySelector('.card-scroll')?.scrollTop || 0;
+  host.innerHTML = `<div class="sr-text card-scroll">${rows.map(r => { const tagged = isTagged(job.config), on = tagged ? VIZ.tagsOf(r, job) : [r.label_index]; return `<mark tabindex="0" role="button" data-focus="${r.index}" class="${r.index === state.focusIndex ? 'selected' : ''}${on.length ? '' : ' untagged'}" style="--mark:${colors[on[0] ?? 0]}" title="${tagged ? esc(on.map(i => job.config.options[i].label).join(', ') || 'No tags') : `${esc(job.config.options[r.label_index].label)} · ${(r.certainty * 100).toFixed(0)}%`}">${esc(job.chunks[r.index].text)}</mark>`; }).join(' ')}${range.length > READER_LIMIT ? `<p class="sr-more">Showing the first ${READER_LIMIT.toLocaleString()} of ${range.length.toLocaleString()} items. Set the first item in the card editor to read further on.</p>` : ''}</div>
+    <div class="sr-key">${job.config.options.map((o, i) => `<span title="${esc(o.label)}"><b style="background:${colors[i]}"></b>${esc(names[i])}</span>`).join('')}</div>`;
   host.querySelector('.card-scroll').scrollTop = top;
   bindFocus(c, host);
+  if (first && state.focusIndex !== null && state.focusIndex !== undefined) requestAnimationFrame(() => markFocused(c));
 }
 function drawAcross(c, host) {
   const data = VIZ.compareStore.get(c.id), row = focusRow();
   if (!data) { host.innerHTML = '<p class="card-note">Loading other runs…</p>'; return; }
   if (data.columns.length < 2) { host.innerHTML = `<p class="card-note">${noRunsNote(c)}</p>`; return; }
-  const at = data.items.indexOf(row.index);
-  host.innerHTML = `<div class="sa-runs card-scroll">${data.columns.map((run, i) => {
+  const at = data.items.indexOf(row.index), chunk = state.job.chunks[row.index] || {}, names = VIZ.runNames(data.columns);
+  const what = chunk.image ? `<img src="${esc(state.status.media_base + chunk.image)}" alt="">` : chunk.audio ? '' : `<p>${esc(String(chunk.text || '').slice(0, 220))}${String(chunk.text || '').length > 220 ? '…' : ''}</p>`;
+  host.innerHTML = `<div class="sa-runs card-scroll"><div class="sa-item"><b>${esc(itemName(chunk, row.index))}</b>${what}</div>${data.columns.map((run, i) => {
     const cell = data.series[run.id]?.[at], colors = VIZ.optionColors({mode: run.mode, options: run.options}, cardPalette(c), cardMode(c));
-    return `<section><h4><em>R${i + 1}</em>${esc(run.model_name)}<small>${esc(run.rubric)}${run.version ? ' v' + run.version : ''}</small></h4>${cell?.tags ? `<div class="tag-list">${tagChips(cell.tags, {options: run.options}, colors)}</div>` : cell ? `<strong><b style="background:${colors[cell.index]}"></b>${esc(run.labels[cell.index])} <span>${(cell.certainty * 100).toFixed(0)}%</span></strong><div class="sa-stack">${cell.probabilities.map((p, j) => `<i style="flex:${p};background:${colors[j]}" title="${esc(run.labels[j])}: ${(p * 100).toFixed(1)}%"></i>`).join('')}</div>` : '<p class="card-note">This item is not in this run.</p>'}</section>`;
+    return `<section><h4><em>R${i + 1}</em>${esc(names[i].replace(/^R\d+ /, ''))}<small>${esc(run.rubric)}${run.version ? ' v' + run.version : ''}</small></h4>${cell?.tags ? `<div class="tag-list">${tagChips(cell.tags, {options: run.options}, colors)}</div>` : cell ? `<div class="sc-dist">${distribution(cell, {options: run.options}, colors, [cell.index])}</div>` : '<p class="card-note">This item is not in this run.</p>'}</section>`;
   }).join('')}</div>`;
 }
 const noRunsNote = c => `Judge this source with another ${(c.compareKind || 'models') === 'rubrics' ? 'rubric' : 'model'} to compare the results here.`;
@@ -217,7 +219,7 @@ async function htmlCardExport(c, format, dimensions) {
     for (const r of job.results) { if (y > height - 30) break; ctx.font = '13px Manrope'; const count = wrapText(ctx, job.chunks[r.index].text, width - 66).length; ctx.fillStyle = colors[r.label_index]; ctx.fillRect(24, y - 13, 4, Math.max(14, Math.min(count, Math.ceil((height - y) / 21.5)) * 21.45 - 6)); y = paragraph(job.chunks[r.index].text, 40, y, width - 66, height - 24) + 8; }
   } else {
     const data = VIZ.compareStore.get(c.id), at = data?.items.indexOf(row.index); let y = 66;
-    for (const [i, run] of (data?.columns || []).entries()) { const cell = data.series[run.id]?.[at]; if (!cell || y + 40 + run.labels.length * 22 > height) continue; ctx.fillStyle = t.text; ctx.font = '600 13px Manrope'; ctx.fillText(`R${i + 1} ${run.model_name} · ${run.rubric}`, 24, y, width - 48); y = bars(cell, run.labels, VIZ.optionColors({mode: run.mode, options: run.options}, cardPalette(c), cardMode(c)), y + 10) + 12; }
+    for (const [i, run] of (data?.columns || []).entries()) { const cell = data.series[run.id]?.[at]; if (!cell || y + 40 + run.labels.length * 22 > height) continue; ctx.fillStyle = t.text; ctx.font = '600 13px Manrope'; ctx.fillText(`${VIZ.runNames(data.columns)[i]} · ${run.rubric}`, 24, y, width - 48); y = bars(cell, run.labels, VIZ.optionColors({mode: run.mode, options: run.options}, cardPalette(c), cardMode(c)), y + 10) + 12; }
   }
   const png = canvas.toDataURL('image/png');
   return format === 'png' ? png : 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><image width="${width}" height="${height}" href="${png}"/></svg>`);

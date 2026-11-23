@@ -14,7 +14,7 @@ function installWorkspace(){
  const baseMode=setMode;setMode=function(mode){baseMode(mode);if(document.querySelectorAll('.option-row').length)renderOptions(optionsFromForm());classLabels();};
  const baseView=viewState;viewState=()=>({...baseView(),presetId:state.presetId||''});
  openRun=async function(id){if(state.job&&!state.demo){clearTimeout(saveTimer);await api('save_view',{id:state.job.id,view:viewState()});}closeEditor();await baseOpen(id);state.presetId=state.job.view?.presetId||'';syncPresetSelect();};
- generate=async function(){const previous=state.cards.length?clone(viewState()):null;closeEditor();await baseGenerate();if(previous){state.cards=previous.cards;state.global=previous.global;state.presetId=previous.presetId;renderGrid();persist();}};
+ generate=async function(){const previous=state.cards.length?clone(viewState()):null,before=state.job?.document_id;closeEditor();await baseGenerate();if(previous){if(state.job?.document_id!==before)previous.cards.forEach(c=>{c.marks=[];});state.cards=previous.cards;state.global=previous.global;state.presetId=previous.presetId;renderGrid();persist();}};
  $('cardDialog').addEventListener('close',closeEditor);$('closeEditorBtn').onclick=closeEditor;
  $('layoutSelect').onchange=()=>guarded(()=>applyLayout($('layoutSelect').value));$('layoutsBtn').onclick=()=>{renderPresetPanel();$('layoutsDialog').showModal();};
  $('savePresetBtn').onclick=()=>guarded(()=>saveLayout(false));$('updatePresetBtn').onclick=()=>guarded(()=>saveLayout(true));$('undoPresetBtn').onclick=()=>guarded(undoPreset);
