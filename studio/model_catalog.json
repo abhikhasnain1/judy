@@ -1,0 +1,191 @@
+{
+ "version": 1,
+ "categories": [
+  {
+   "key": "rubrics",
+   "name": "Rubric judges",
+   "what": "Read your question and its answers, then score ranked levels or choose categories. The most capable kind, and the slowest."
+  },
+  {
+   "key": "classifiers",
+   "name": "Fast text classifiers",
+   "what": "Match text to your labels quickly, even on the processor. Best for large runs of categories and tags."
+  },
+  {
+   "key": "vision",
+   "name": "Images and video frames",
+   "what": "Judge pictures and video frames against your labels."
+  },
+  {
+   "key": "audio",
+   "name": "Sound",
+   "what": "Match audio clips to your labels: field recordings, speech, music."
+  }
+ ],
+ "families": [
+  {
+   "key": "knowline",
+   "name": "KnowLine",
+   "adapter": "knowline",
+   "category": "rubrics",
+   "what": "Scores rubrics with ranked levels or categories, using your descriptions and examples. Handles text, images and video frames.",
+   "match": "^PelaAI/KnowLine",
+   "queries": [
+    {
+     "author": "PelaAI",
+     "search": "KnowLine"
+    }
+   ],
+   "picks": [
+    {
+     "id": "PelaAI/KnowLine-4B-Gen5.5",
+     "params": 4659868928,
+     "precision": "BF16",
+     "licence": "apache-2.0",
+     "note": "Judy's most capable judge. Built for rubric scoring.",
+     "rank": 3
+    }
+   ]
+  },
+  {
+   "key": "llm",
+   "name": "Language models",
+   "adapter": "llm",
+   "category": "rubrics",
+   "what": "General chat models scored the System One way: one pass, a probability for every option. Quality varies by model, so check one with a trial and your labels.",
+   "queries": [
+    {
+     "pipeline_tag": "text-generation",
+     "library": "transformers"
+    }
+   ],
+   "picks": [
+    {
+     "id": "Qwen/Qwen3-4B-Instruct-2507",
+     "params": 4022468096,
+     "precision": "BF16",
+     "licence": "apache-2.0",
+     "note": "A capable general model of a size most graphics cards can hold.",
+     "rank": 1
+    }
+   ]
+  },
+  {
+   "key": "gliclass",
+   "name": "GLiClass",
+   "adapter": "gliclass",
+   "category": "classifiers",
+   "what": "Zero-shot text classification: categories, tags and ranked levels from label names and descriptions. Fast, and runs well without a graphics card.",
+   "match": "gliclass",
+   "queries": [
+    {
+     "author": "knowledgator",
+     "search": "gliclass"
+    }
+   ],
+   "picks": [
+    {
+     "id": "knowledgator/gliclass-v4-edge",
+     "params": 439790595,
+     "precision": "BF16",
+     "licence": "apache-2.0",
+     "note": "Small and fast. Judges about 15 passages a second on a graphics card.",
+     "rank": 2
+    }
+   ]
+  },
+  {
+   "key": "nli",
+   "name": "NLI classifiers",
+   "adapter": "nli",
+   "category": "classifiers",
+   "what": "Compact zero-shot classifiers that test whether each label follows from the text. Small and quick; less exact on long passages.",
+   "queries": [
+    {
+     "pipeline_tag": "zero-shot-classification",
+     "library": "transformers"
+    }
+   ],
+   "picks": [
+    {
+     "id": "MoritzLaurer/deberta-v3-base-zeroshot-v2.0",
+     "params": 184423682,
+     "precision": "F16",
+     "licence": "mit",
+     "note": "A reliable small baseline for English text.",
+     "rank": 1
+    }
+   ]
+  },
+  {
+   "key": "gliclass_vl",
+   "name": "GLiClass Vision",
+   "adapter": "gliclass_vl",
+   "category": "vision",
+   "what": "Classifies text and pictures against your labels in one model.",
+   "match": "gliclass",
+   "queries": [
+    {
+     "author": "knowledgator",
+     "search": "gliclass"
+    }
+   ],
+   "picks": [
+    {
+     "id": "knowledgator/gliclass-v4-2b",
+     "params": 2364417347,
+     "precision": "BF16",
+     "licence": "apache-2.0",
+     "note": "Text and images with one model; wants a graphics card with 8 GB or more.",
+     "rank": 2
+    }
+   ]
+  },
+  {
+   "key": "clip",
+   "name": "CLIP and SigLIP",
+   "adapter": "clip",
+   "category": "vision",
+   "what": "Matches pictures and video frames to short label descriptions. Very fast, and runs well without a graphics card.",
+   "queries": [
+    {
+     "pipeline_tag": "zero-shot-image-classification",
+     "library": "transformers"
+    }
+   ],
+   "picks": [
+    {
+     "id": "google/siglip2-base-patch16-224",
+     "params": 375187970,
+     "precision": "F32",
+     "licence": "apache-2.0",
+     "note": "Fast visual matching for photos, paintings and frames.",
+     "rank": 1
+    }
+   ]
+  },
+  {
+   "key": "clap",
+   "name": "CLAP",
+   "adapter": "clap",
+   "category": "audio",
+   "what": "Matches sound clips to short label descriptions.",
+   "queries": [
+    {
+     "pipeline_tag": "zero-shot-audio-classification",
+     "library": "transformers"
+    }
+   ],
+   "picks": [
+    {
+     "id": "laion/clap-htsat-fused",
+     "params": 153558316,
+     "precision": "F32",
+     "licence": "apache-2.0",
+     "note": "Field recordings, everyday sounds and music.",
+     "rank": 1
+    }
+   ]
+  }
+ ]
+}

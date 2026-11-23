@@ -3,7 +3,7 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_dynamic_libs, collect_submodules, copy_metadata
 
 root = Path(SPECPATH)
-datas = [(str(root / 'ui'), 'ui'), (str(root / 'vendor'), 'vendor'), (str(root / 'sample.txt'), '.'), (str(root / 'LICENSE'), '.'), (str(root / 'THIRD-PARTY-NOTICES.md'), '.')]
+datas = [(str(root / 'ui'), 'ui'), (str(root / 'vendor'), 'vendor'), (str(root / 'sample.txt'), '.'), (str(root / 'LICENSE'), '.'), (str(root / 'THIRD-PARTY-NOTICES.md'), '.'), (str(root / 'studio' / 'model_catalog.json'), 'studio')]
 binaries = []
 hiddenimports = ['download_models', 'PySide6.QtMultimedia', 'scipy.signal', 'accelerate', 'pysbd', 'charset_normalizer', 'transformers.models.qwen3_5',
                  'transformers.models.deberta_v2', 'transformers.models.rt_detr', 'transformers.models.rt_detr_v2',

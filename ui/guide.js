@@ -163,6 +163,7 @@ function staticCommands() {
     go('batch', 'Open batch runs', 'Go to', 'queue unattended overnight many files rubrics models', () => openBatch()),
     go('items', 'Open Items table', 'Go to', 'results table labels browse', () => openResults(), hasJob),
     go('models', 'Open Models', 'Go to', 'engine download add api', () => $('modelBtn').click()),
+    go('find-models', 'Find models for this computer', 'Go to', 'discover recommend download latest best new hardware graphics card hugging face suggest', () => openDiscover()),
     go('history', 'Open recent analyses', 'Go to', 'history runs saved', () => $('historyBtn').click()),
     go('wiki', 'Open the wiki', 'Go to', 'help guide documentation learn', () => openWiki(), null, 'F1'),
     go('judge', 'Judge the current source', 'Run', 'generate start analyze', () => $('generateBtn').click(), () => !!state.doc && !running()),

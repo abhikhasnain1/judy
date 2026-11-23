@@ -115,7 +115,7 @@ TOOL_ARTICLES = {
     "historyBtn": "judging", "layoutMenuBtn": "workspace", "itemsBtn": "items-table", "databaseBtn": "database",
     "paletteBtn": "palettes", "exportSettingsBtn": "exports", "exportGridBtn": "exports", "searchBtn": "search",
     "objectBtn": "objects", "mentionBtn": "mentions", "claimBtn": "claims", "mapBtn": "map", "smartBtn": "smart-labelling",
-    "scoreBtn": "scorecard", "testBtn": "rubric-testing", "commandsBtn": "shortcuts",
+    "scoreBtn": "scorecard", "testBtn": "rubric-testing", "commandsBtn": "shortcuts", "findModelsBtn": "finding-models",
 }
 
 
