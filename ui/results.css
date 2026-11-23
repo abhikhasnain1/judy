@@ -38,3 +38,4 @@
 .results-pager{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
 .results-pager .icon:disabled{opacity:.35;cursor:default}
 @media (max-width:900px){.results-model{width:auto}.results-yours{width:auto}.results-yours>div{flex-wrap:wrap}}
+.results-toolbar input{height:34px;padding-top:0;padding-bottom:0}
