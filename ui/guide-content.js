@@ -298,6 +298,8 @@ Models are only downloaded when you choose **Download**. After that the button r
 ## Your first model
 When Judy starts without a model of its own, it offers two ways to get one. **Let Judy choose** checks this computer's graphics card, memory and free disk space, and suggests the model that will run best: KnowLine 4B on a graphics card with 12 GB or more, GLiClass Vision 2B with 8 GB or more, and otherwise GLiClass Edge, which runs well without a graphics card. The check happens on this computer and nothing is sent anywhere. **Choose a model yourself** opens the model library.
 
+To see every model that fits this computer, not only the first suggestion, use {{find-models|Find models for this computer}}. See [[finding-models|Finding models]].
+
 ## How fast is it?
 Speed depends on the model, your graphics card and the length of each item. In the worked examples, GLiClass Edge sorted 1,457 complaints in 27 seconds, while KnowLine 4B took about half a second per passage of a novel. A trial always reports the speed it measured and estimates the full run.
 
@@ -319,6 +321,40 @@ Every result records its **fidelity**:
 - **Sampled:** the share of repeated answers, used when a service gives no probabilities.
 
 See also: [[comparing-engines|Comparing engines]], [[case-complaints|Sorting vehicle complaints]]`, examples: [{title: "Getting a first model", task: "Start Judy for the first time and get a model that suits this computer.", picture: "fx-first-start", why: "**Let Judy choose** checks the graphics card, memory and free disk space on this computer and suggests one model. Here a 16 GB graphics card means KnowLine 4B fits and runs quickly. It saves guessing which of several downloads will run well, and the check never leaves the computer."}, {title: "Keeping everything on this computer", task: "Make sure no passage is sent to an online service unless you decide it should be.", picture: "fx-api-off", why: "API engines stay off until you turn them on under **API** in the Models window. With them off, every model runs on this computer, which matters for material you are not free to share."}]},
+{id: 'finding-models', group: 'Judging', title: 'Finding models', body: `
+{{find-models|Find models for this computer}} lists the models Judy can run, grouped by what they do, and says how each one would run on this computer. Open it from **Find models for this computer** in {{models|Models}}, from the command palette, or from the first-start window.
+
+![Find models, with this computer's graphics card, memory and free disk space at the top.](fx-find-models)
+
+## What you see
+- **This computer:** the graphics card and its memory, the computer's memory, and the free space on the drive that holds Judy's data. Judy reads these on this computer.
+- **Groups:** **Rubric judges** read your question and score levels or choose categories. **Fast text classifiers** match text to your labels quickly. **Images and video frames** and **Sound** judge pictures, frames and audio. Each group names the model families Judy runs in it.
+- **Recommended for this computer:** in each group, the most capable model that runs well here, preferring models tried with Judy.
+- On every model: how it would run here, with the memory it needs; its size, what it handles, its licence, and how often it has been downloaded and when it was last updated on Hugging Face.
+
+| Label | Meaning |
+| --- | --- |
+| Runs on your graphics card | It fits in the graphics card's memory, so it runs quickly |
+| Runs well on the processor | It is small enough to run without a graphics card |
+| Runs, but slowly | It fits in memory, but no graphics card here can hold it |
+| Too large for this computer | It needs more memory or disk space than this computer has |
+
+**Tried with Judy** marks models that Judy's makers have run in Judy. **Not yet tried** models belong to a family Judy runs but haven't been checked; try one on a sample before a long run.
+
+## Finding the newest models
+Finding models online is off until you choose **Turn on and look**. Judy then asks Hugging Face's public model listing for the models in each family it runs, and reads Judy's own model list from its public repository. Only model searches are sent, never your files, rubrics, labels or results. **Look for new models** checks again, and **Turn off** stops it; Judy then shows what it found last time.
+
+Judy only lists models it can run safely: plain safetensors weights, no code supplied by the model, no sign-up or accepted terms needed, and an architecture its family recognises.
+
+## Order and filters
+**Recommended** puts models tried with Judy first, then those that fit this computer, then how widely they are used. You can also order by **Most downloaded**, **Trending**, **Newest** or **Smallest**. **Only models that run well here** hides models that would be slow or too large.
+
+The order is not a judgment of how well a model handles your rubric. Download two or three likely models, then try them on your own items with [[comparing-engines|Compare engines]] and check them against your labels in the [[scorecard|Model scorecard]].
+
+## Downloading
+**Download** adds the model to your library and downloads it, once, from its public page. When it is ready, choose it in {{models|Models}} or with **Use** in this window.
+
+See also: [[models|Choosing a model]], [[privacy|Privacy and your data]]`, examples: [{title: "Picking a judge for a new computer", task: "See which models will run well on this computer before downloading anything.", picture: "fx-find-models", why: "The window reads the graphics card, memory and free disk space, then marks every model with how it would run here. Each group's recommendation is the most capable model that fits, so you start with a model this computer can actually use."}, {title: "Looking for newer image models", task: "Find newer models for judging pictures and video frames, newest first.", picture: "fx-find-models-images", why: "With finding models online turned on, Judy lists the newest models in the families it can run, and marks which ones have been tried with Judy. Untried models are worth a trial on your own pictures before a long run."}]},
 {id: 'trials', group: 'Judging', title: 'Trying a rubric', body: `
 **Try on 10 items** scores a spread-out sample of your source. Nothing is saved as a run.
 
@@ -916,6 +952,8 @@ Your files, rubrics, labels and results are stored on this computer in Judy's da
 Your files and results never leave your computer. Judy goes online only to download the models you choose, from each model's public page, and it works fully offline after that. It sends no usage statistics.
 
 API engines, which use a model running as a service, are off until you turn them on in {{models|Models}} → **API**. A hosted service then receives the items you judge, along with any labelled examples. Judy tells you what will be sent and asks first, once per session for each engine, and again if the examples change. A service on this computer, such as Ollama, is treated the same way. Turn API engines off again at any time in the same place.
+
+**Finding models online** is off until you turn it on in {{find-models|Find models for this computer}}. Judy then asks Hugging Face's public model listing for models in the families it runs, and reads Judy's own model list from its public repository. Only model searches are sent: never your files, rubrics, labels or results. Turn it off there, and Judy shows the list it last found.
 
 Your API key is sent only to that service. It is stored in Judy's data folder on this computer without encryption, and it is never written into runs or exports.`},
 {id: 'installing', group: 'Reference', title: 'Installing and updating', body: `

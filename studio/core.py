@@ -882,6 +882,30 @@ class Studio:
         except Exception as exc:
             update(compare, status="error", message=str(exc))
 
+    def add_discovered(self, model_id):
+        """Add a model from the Find models window to the library and start its download."""
+        from .discover import discover, installed_ids
+        from .recommend import system_profile
+        items = registry(self.root / 'models')
+        shown = discover(self.root, system_profile(self.root), installed_ids(items))
+        model = next((m for m in shown["models"] if m["id"] == model_id), None)
+        if model is None:
+            raise ValueError("That model is no longer in the list. Look for models again.")
+        if model["fit"]["level"] == "no":
+            raise ValueError(f"{model['name']} doesn't fit this computer: {model['fit']['detail']}")
+        key = next((k for k, v in items.items() if v.get("id") == model_id and v.get("adapter") == model["adapter"]), None)
+        if key is None:
+            key = register(self.root / 'models', {"adapter": model["adapter"], "source": "hub", "repo": model_id, "name": model["name"][:80]})
+            file = self.root / 'models' / 'registry.json'
+            values = json.loads(file.read_text(encoding='utf-8'))
+            values[key].update(description=f"{model['family_name']} · {model['params_label']}", download=model["size_label"])
+            tmp = file.with_suffix('.tmp')
+            tmp.write_text(json.dumps(values, indent=2), encoding='utf-8')
+            tmp.replace(file)
+        if not installed(registry(self.root / 'models')[key]):
+            self.setup(key)
+        return {"key": key, "name": model["name"], "downloading": not installed(registry(self.root / 'models')[key])}
+
     def setup(self, key):
         if key not in (*registry(self.root / 'models'), *EMBEDDERS, "docling"):
             raise ValueError("Unknown model.")
@@ -1201,6 +1225,12 @@ class Studio:
         if method == "recommend_model":
             from .recommend import recommend, system_profile
             return recommend(system_profile(self.root), CATALOG)
+        if method == "discover_models":
+            from .discover import discover, installed_ids
+            from .recommend import system_profile
+            return discover(self.root, system_profile(self.root), installed_ids(registry(self.root / 'models')), refresh=bool(p.get("refresh")))
+        if method == "add_discovered":
+            return self.add_discovered(str(p.get("id") or ""))
         raise ValueError("Unknown operation.")
 
     def close(self):
