@@ -11,7 +11,10 @@ Judy is a Windows desktop app for classifying text, records, images, video frame
 
 Judy is not a full analysis suite. It assumes your data is ready and gets you from a question to evidence you can cite.
 
-![Judy's workspace: narrative tension across The War of the Worlds](docs/readme/workspace-pastels.webp)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/workspace-pastels-dark.webp">
+  <img alt="Judy's workspace: narrative tension across The War of the Worlds" src="docs/readme/workspace-pastels-light.webp" width="100%">
+</picture>
 
 ## What it does
 
