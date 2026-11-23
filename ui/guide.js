@@ -59,8 +59,13 @@ function showCardInfo(c, button) {
 }
 
 // --- wiki --------------------------------------------------------------------------------------------
-const cardArticles = () => Object.entries(GUIDE.cards).map(([type, g]) => ({id: cardArticle(type), group: 'Charts and cards', title: g.name, body: `${g.what.replaceAll('{metric}', 'score or certainty')}\n\n## How to read it\n${g.read.map(x => '- ' + x.replaceAll('{metric}', 'score or certainty')).join('\n')}\n\n## What to look for\n${g.look.map(x => '- ' + x).join('\n')}\n\nSee also: [[reading-numbers|Understanding the numbers]], [[workspace|Arranging the workspace]]`}));
-const allArticles = () => [...GUIDE.articles, ...cardArticles()];
+// Two worked examples per card: a research question, the card on real public-domain data, and why it suits the task.
+const cardExamples = g => (g.examples || []).length ? `## Examples\n${g.examples.map(e => `### ${e.title}\n**Question:** ${e.question}\n![${e.question}](${e.picture})\n**Why this card:** ${e.why}`).join('\n')}\n\n` : '';
+const cardArticles = () => Object.entries(GUIDE.cards).map(([type, g]) => ({id: cardArticle(type), group: 'Charts and cards', title: g.name, body: `${g.what.replaceAll('{metric}', 'score or certainty')}\n\n## How to read it\n${g.read.map(x => '- ' + x.replaceAll('{metric}', 'score or certainty')).join('\n')}\n\n## What to look for\n${g.look.map(x => '- ' + x).join('\n')}\n\n${cardExamples(g)}See also: [[reading-numbers|Understanding the numbers]], [[workspace|Arranging the workspace]]`}));
+// Feature articles carry two worked examples: a task, the tool on public-domain data, and why the tool suits it.
+const featureExamples = a => `## Examples\n${a.examples.map(e => `### ${e.title}\n**Task:** ${e.task}\n![${e.task}](${e.picture})\n**Why it matters:** ${e.why}`).join('\n')}`;
+const withExamples = a => { if (!(a.examples || []).length) return a; const at = a.body.lastIndexOf('\nSee also:'), ex = featureExamples(a); return {...a, body: at < 0 ? `${a.body}\n\n${ex}` : `${a.body.slice(0, at)}\n${ex}\n\n${a.body.slice(at + 1)}`}; };
+const allArticles = () => [...GUIDE.articles.map(withExamples), ...cardArticles()];
 const wiki = {current: 'welcome', back: [], search: ''};
 function inlineMarkup(text) {
   return esc(text).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
@@ -72,7 +77,8 @@ function renderMarkup(body) {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
     if (!line) continue;
-    if (line.startsWith('## ')) out.push(`<h2>${inlineMarkup(line.slice(3))}</h2>`);
+    if (line.startsWith('### ')) out.push(`<h3>${inlineMarkup(line.slice(4))}</h3>`);
+    else if (line.startsWith('## ')) out.push(`<h2>${inlineMarkup(line.slice(3))}</h2>`);
     else if (/^!\[[^\]]*\]\([\w-]+\)$/.test(line)) {
       const [, caption, name] = line.match(/^!\[([^\]]*)\]\(([\w-]+)\)$/);
       // Every picture exists in both themes; show the one that matches Judy right now.
