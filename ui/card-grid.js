@@ -29,13 +29,13 @@ class CardGrid {
   for(const node of this.engine.nodes){const el=$('card-'+node.id);if(!el)continue;el.style.gridColumn=`${node.x+1} / span ${node.w}`;el.style.gridRow=`${node.y+1} / span ${node.h}`;const full=node.w>=columns,button=el.querySelector('[data-action=full]');if(button){button.setAttribute('aria-pressed',full);button.title=button.ariaLabel=full?'Return to previous width':'Fill the whole row';button.disabled=columns===1;}const c=state.cards.find(c=>c.id===node.id);if(c)c.height=node.h*row+(node.h-1)*GRID_GAP-64;}
  }
  /* Sets a card's size. Cards beside it give up or take the difference, so rows stay filled. */
- resizeCard(c,w,h){
+ resizeCard(c,w,h,live=false){
   const columns=this.getColumn(),nodes=this.engine.nodes,self=nodes.find(n=>n.id===c.id),card=n=>state.cards.find(x=>x.id===n.id);if(!self)return;
   w=clamp(w,1,columns);h=clamp(h,1,GRID_MAX_ROWS);const row=nodes.filter(n=>n.y===self.y).sort((a,b)=>a.x-b.x);row.forEach(n=>{card(n).w=n.w;});
   const right=row.filter(n=>n.x>self.x),left=row.filter(n=>n.x<self.x).reverse();let change=self.w-w;
   if(change>0){const beside=right[0]||left[0];if(beside)card(beside).w+=change;else{const next=state.cards[state.cards.indexOf(c)+1];if(next)next.w=change;}}
   else for(const n of [...right,...left]){if(!change)break;const give=Math.min(-change,card(n).w-1);card(n).w-=give;change+=give;}
-  c.w=w;c.h=h;this.layout();syncPresetSelect();persist();
+  c.w=w;c.h=h;this.layout();if(!live){syncPresetSelect();persist();}
  }
  toggleFull(c){const node=this.engine.nodes.find(n=>n.id===c.id),columns=this.getColumn();if(!node||columns===1)return;if(node.w>=columns)this.resizeCard(c,clamp(c.restoreWidth||Math.ceil(columns/2),1,columns-1),node.h);else{c.restoreWidth=node.w;this.resizeCard(c,columns,node.h);}}
  mount(){
@@ -49,12 +49,12 @@ class CardGrid {
  }
  startResize(e,el,axis){
   if(e.button!==0||gesture)return;e.preventDefault();e.stopPropagation();closeFloatingPanels();hideChartHover();
-  const handle=e.currentTarget,c=state.cards.find(c=>c.id===el.id.slice(5)),node=this.engine.nodes.find(n=>n.id===c.id),columns=this.getColumn(),cell=this.cellWidth(),row=this.rowHeight(),ghost=document.createElement('div');let w=node.w,h=node.h;
+  const handle=e.currentTarget,c=state.cards.find(c=>c.id===el.id.slice(5)),columns=this.getColumn(),cell=this.cellWidth(),row=this.rowHeight(),ghost=document.createElement('div'),before=state.cards.map(x=>[x,x.w,x.h]);let node=this.engine.nodes.find(n=>n.id===c.id);const start={w:node.w,h:node.h};let w=node.w,h=node.h;
   ghost.className='card-resize-ghost';ghost.innerHTML='<span></span>';this.host.append(ghost);
   const paint=()=>{ghost.style.left=node.x*(cell+GRID_GAP)+'px';ghost.style.top=node.y*(row+GRID_GAP)+'px';ghost.style.width=w*cell+(w-1)*GRID_GAP+'px';ghost.style.height=h*row+(h-1)*GRID_GAP+'px';ghost.firstChild.textContent=(w>=columns?'Full width':`${w} of ${columns} columns`)+` · ${h} ${h===1?'row':'rows'}`;};paint();
   gesture={kind:'card-resize'};this.sorter.option('disabled',true);document.body.classList.add('manipulating','resizing-cards');handle.setPointerCapture(e.pointerId);
-  const move=event=>{const box=this.host.getBoundingClientRect();if(axis!=='s')w=clamp(Math.round((event.clientX-box.left-node.x*(cell+GRID_GAP)+GRID_GAP)/(cell+GRID_GAP)),1,columns-node.x);if(axis!=='e')h=clamp(Math.round((event.clientY-box.top-node.y*(row+GRID_GAP)+GRID_GAP)/(row+GRID_GAP)),1,GRID_MAX_ROWS);paint();};
-  const end=apply=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',release);handle.removeEventListener('pointercancel',cancel);document.removeEventListener('keydown',key);window.removeEventListener('blur',cancel);try{handle.releasePointerCapture(e.pointerId);}catch(_){}ghost.remove();gesture=null;this.sorter.option('disabled',false);document.body.classList.remove('manipulating','resizing-cards');suppressCardClickUntil=performance.now()+150;if(apply&&(w!==node.w||h!==node.h))this.resizeCard(c,w,h);if(pendingGrid){pendingGrid=false;renderGrid();}};
+  const move=event=>{const box=this.host.getBoundingClientRect();if(axis!=='s')w=clamp(Math.round((event.clientX-box.left-node.x*(cell+GRID_GAP)+GRID_GAP)/(cell+GRID_GAP)),1,columns-node.x);if(axis!=='e')h=clamp(Math.round((event.clientY-box.top-node.y*(row+GRID_GAP)+GRID_GAP)/(row+GRID_GAP)),1,GRID_MAX_ROWS);if(w!==node.w||h!==node.h){this.resizeCard(c,w,h,true);node=this.engine.nodes.find(n=>n.id===c.id);}paint();};
+  const end=apply=>{handle.removeEventListener('pointermove',move);handle.removeEventListener('pointerup',release);handle.removeEventListener('pointercancel',cancel);document.removeEventListener('keydown',key);window.removeEventListener('blur',cancel);try{handle.releasePointerCapture(e.pointerId);}catch(_){}ghost.remove();gesture=null;this.sorter.option('disabled',false);document.body.classList.remove('manipulating','resizing-cards');suppressCardClickUntil=performance.now()+150;if(apply){if(w!==start.w||h!==start.h){syncPresetSelect();persist();}}else if(w!==start.w||h!==start.h){before.forEach(([x,bw,bh])=>{x.w=bw;x.h=bh;});this.layout();}if(pendingGrid){pendingGrid=false;renderGrid();}};
   const release=()=>end(true),cancel=()=>end(false),key=event=>{if(event.key==='Escape')end(false);};handle.addEventListener('pointermove',move);handle.addEventListener('pointerup',release);handle.addEventListener('pointercancel',cancel);document.addEventListener('keydown',key);window.addEventListener('blur',cancel);
  }
  destroy(){this.observer.disconnect();this.sorter?.destroy();cancelAnimationFrame(this.frame);}
