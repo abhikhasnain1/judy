@@ -1,9 +1,11 @@
 'use strict';
 /* Source-linked workspaces: cards that show the items themselves, stay in step with every chart, and compare runs. */
-const HTML_CARDS = ['source', 'gallery', 'reader', 'across'], COMPARE_CARDS = ['ribbon', 'overlay', 'across'], LINKED_CARDS = [...HTML_CARDS, 'context'];
-const GALLERY_STEP = 60, READER_LIMIT = 1500;
+const HTML_CARDS = ['source', 'gallery', 'reader', 'across', 'board'], COMPARE_CARDS = ['ribbon', 'overlay', 'across'], LINKED_CARDS = [...HTML_CARDS, 'context'];
+const GALLERY_STEP = 60, READER_LIMIT = 1500, BOARD_STEP = 40, CLOSE_CALL = .1;
+/* Charts for items that stand alone, like the rows of a table or a set of photos, where the order means nothing. */
+const LABEL_CARDS = ['labelbars', 'runnerup', 'breakdown', 'board'];
 const CARD_INFO = {
-  source: ['Source viewer', 'The selected item, with its label probabilities'], gallery: ['Source gallery', 'Every item, filterable by label'], reader: ['Annotated reader', 'The full text, tinted by label'],
+  source: ['Source viewer', 'The selected item, with its label probabilities'], board: ['Items by label', 'Every item under the label it won, close calls marked'], gallery: ['Source gallery', 'Every item, filterable by label'], reader: ['Annotated reader', 'The full text, tinted by label'],
   timeline: ['Source timeline', 'Every item in order, colored by label'], ribbon: ['Run ribbons', 'Each run’s label for every item, stacked'], overlay: ['Run overlay', 'Scores from several runs on one chart'], across: ['Item across runs', 'How each run judged the selected item'],
   tagtrack: ['Tag timeline', 'Which tags apply to each item, in order'], tagbars: ['Tag frequency', 'How many items carry each tag'], cooccur: ['Tag pairs', 'How often two tags appear together'], tagcount: ['Tags per item', 'How many tags items usually carry']
 };
@@ -12,11 +14,15 @@ const WORKSPACE_TEMPLATES = [
   {id: 'images', name: 'Image review', kinds: ['images'], columns: 4, cards: [['gallery', 3, 2], ['source', 1, 2], ['treemap', 1, 1], ['distribution', 1, 1], ['scatter', 1, 1], ['ranked', 1, 1]]},
   {id: 'frames', name: 'Frame timeline', kinds: ['video'], columns: 4, cards: [['timeline', 4, 1], ['source', 2, 2], ['area', 2, 1], ['stream', 2, 1], ['gallery', 4, 2]]},
   {id: 'listening', name: 'Listening room', kinds: ['audio'], columns: 4, cards: [['timeline', 4, 1], ['source', 2, 2], ['area', 2, 1], ['stream', 2, 1], ['gallery', 4, 2]]},
+  {id: 'labels', name: 'Label review', kinds: ['data', 'images'], columns: 4, get cards() { return [['labelbars', 2, 1], ['runnerup', 2, 1], ['board', 3, 2], ['source', 1, 2], ...(hasGroups() ? [['breakdown', 4, 1]] : [])]; }},
   {id: 'tags-reading', name: 'Tag review', tagged: true, kinds: ['text', 'data'], columns: 4, cards: [['tagtrack', 4, 1], ['tagbars', 2, 1], ['cooccur', 2, 1], ['reader', 2, 2], ['source', 2, 2]]},
   {id: 'tags-media', name: 'Tag review', tagged: true, kinds: ['images', 'video', 'audio'], columns: 4, cards: [['tagtrack', 4, 1], ['tagbars', 2, 1], ['cooccur', 2, 1], ['gallery', 3, 2], ['source', 1, 2]]},
   {id: 'models', name: 'Compare models', compare: 'models', columns: 4, cards: [['ribbon', 4, 1], ['overlay', 2, 1], ['across', 1, 2], ['source', 1, 2], ['timeline', 2, 1]]},
   {id: 'rubrics', name: 'Compare rubrics', compare: 'rubrics', columns: 4, cards: [['ribbon', 4, 1], ['overlay', 2, 1], ['across', 1, 2], ['source', 1, 2], ['timeline', 2, 1]]}
 ];
+const hasGroups = () => !!(state.job && VIZ.groupField({}, state.job));
+/* A category run over items that stand alone opens on its labels, not on charts that follow the source in order. */
+const opensOnLabels = () => !!state.job && state.job.config?.mode === 'categories' && ['data', 'images'].includes(sourceKind());
 const sourceKind = () => state.job?.modality === 'text' ? (state.doc?.structured ? 'data' : 'text') : state.job?.modality || 'text';
 const cardPalette = c => c.palette === 'global' ? state.global.palette : c.palette;
 const cardMode = c => VIZ.theme(c, state.global).light ? 'light' : 'dark';
@@ -41,7 +47,7 @@ function focusItem(index, from) {
     if (c.id === from) continue;
     if (c.type === 'context') { const at = VIZ.rowsFor(c, state.job).findIndex(r => r.index === index); if (at >= 0 && at !== c.contextIndex) { c.contextIndex = at; renderContextCard(c); } }
     else if (c.type === 'source' || c.type === 'across') drawHtmlCard(c);
-    else if (c.type === 'gallery' || c.type === 'reader') markFocused(c);
+    else if (c.type === 'gallery' || c.type === 'reader' || c.type === 'board') markFocused(c);
     else charts.get('chart-' + c.id)?.setOption({series: [{id: 'judy-focus', markLine: VIZ.focusMark(c, state.job)}]});
   }
 }
@@ -60,7 +66,7 @@ function drawHtmlCard(c) {
   const host = $('chart-' + c.id);
   if (!host || !state.job?.results.length) return;
   host.classList.add('html-card');
-  ({source: drawSource, gallery: drawGallery, reader: drawReader, across: drawAcross})[c.type](c, host);
+  ({source: drawSource, gallery: drawGallery, reader: drawReader, across: drawAcross, board: drawBoard})[c.type](c, host);
 }
 function distribution(row, cfg, colors, tags = null) {
   const on = tags || (isTagged(cfg) ? VIZ.tagsOf(row, state.job) : [row.label_index]), names = VIZ.labelNames(cfg, state.global);
@@ -89,6 +95,19 @@ function drawGallery(c, host) {
   host.querySelectorAll('[data-label]').forEach(b => b.onclick = () => { c.galleryLabel = b.dataset.label === '' ? undefined : +b.dataset.label; c.galleryLimit = GALLERY_STEP; drawHtmlCard(c); persist(); });
   host.querySelector('[data-sort]').onclick = () => { c.gallerySort = c.gallerySort === 'certainty' ? 'source' : 'certainty'; drawHtmlCard(c); persist(); };
   host.querySelector('[data-more]')?.addEventListener('click', () => { c.galleryLimit = limit + GALLERY_STEP; drawHtmlCard(c); });
+  bindFocus(c, host);
+}
+function drawBoard(c, host) {
+  const job = state.job, colors = cardColors(c), names = VIZ.labelNames(job.config, state.global), limit = c.boardLimit || BOARD_STEP, top = host.querySelector('.card-scroll')?.scrollLeft || 0;
+  const hidden = new Set(c.hiddenLabels || []), rows = VIZ.rowsFor(c, job), gap = r => { const b = VIZ.secondOf(r); return b < 0 ? 1 : r.probabilities[r.label_index] - r.probabilities[b]; };
+  const columns = job.config.options.map((o, i) => ({i, items: rows.filter(r => r.label_index === i)})).filter(col => col.items.length && !hidden.has(job.config.options[col.i].label)).sort((a, b) => b.items.length - a.items.length);
+  const close = rows.filter(r => gap(r) < CLOSE_CALL).length, sorter = c.boardSort === 'close' ? (a, b) => gap(a) - gap(b) : c.boardSort === 'source' ? (a, b) => a.index - b.index : (a, b) => b.certainty - a.certainty;
+  const item = r => { const chunk = job.chunks[r.index], b = VIZ.secondOf(r), near = gap(r) < CLOSE_CALL; return `<div class="sb-item${near ? ' close' : ''}${r.index === state.focusIndex ? ' selected' : ''}" role="button" tabindex="0" data-focus="${r.index}">${chunk.image ? `<img loading="lazy" src="${esc(state.status.media_base + chunk.image)}" alt="${esc(chunk.text || '')}">` : chunk.audio ? `<p>${esc(chunk.name)}</p>` : `<p>${esc(String(chunk.text).slice(0, 220))}${String(chunk.text).length > 220 ? '…' : ''}</p>`}<small><span>${(r.certainty * 100).toFixed(0)}%</span>${near && b >= 0 ? `<em title="The next choice was within ${Math.round(CLOSE_CALL * 100)} points">or ${esc(names[b])} ${(r.probabilities[b] * 100).toFixed(0)}%</em>` : ''}</small></div>`; };
+  host.innerHTML = `<div class="sg-tools"><span class="sb-note">${close ? `${close.toLocaleString()} of ${rows.length.toLocaleString()} are close calls` : 'No close calls'}</span><button class="sg-sort" data-sort title="Change the order">${{close: 'Close calls first', source: 'Source order'}[c.boardSort] || 'Most certain first'}</button></div>
+    <div class="sb-columns card-scroll">${columns.map(col => `<section style="--tile:${colors[col.i]}"><h4><b></b><span title="${esc(job.config.options[col.i].label)}">${esc(names[col.i])}</span><small>${col.items.length.toLocaleString()}</small></h4><div class="sb-list">${[...col.items].sort(sorter).slice(0, limit).map(item).join('')}${col.items.length > limit ? `<button class="sg-more" data-more>Show ${Math.min(BOARD_STEP, col.items.length - limit)} more of ${(col.items.length - limit).toLocaleString()}</button>` : ''}</div></section>`).join('')}</div>`;
+  host.querySelector('.card-scroll').scrollLeft = top;
+  host.querySelector('[data-sort]').onclick = () => { c.boardSort = {certain: 'close', close: 'source', source: 'certain'}[c.boardSort || 'certain']; drawHtmlCard(c); persist(); };
+  host.querySelectorAll('[data-more]').forEach(b => b.onclick = event => { event.stopPropagation(); c.boardLimit = limit + BOARD_STEP; drawHtmlCard(c); });
   bindFocus(c, host);
 }
 function bindFocus(c, host) {
@@ -147,7 +166,7 @@ async function loadCompare(c, force = false) {
 // --- adding cards, templates and editing ------------------------------------------------------------
 function openAddCard() {
   if (!state.job?.results.length) return;
-  const kind = sourceKind(), tagged = isTagged(state.job.config), allowed = k => !tagged || TAG_CARD_TYPES.includes(k), groups = [...(tagged ? [['Tags', TAG_ONLY.map(k => [k, VIZ.TYPES[k]])]] : []), ['Charts', Object.entries(VIZ.TYPES).filter(([k]) => !CARD_INFO[k] && k !== 'context' && allowed(k))], ['Source', ['context', 'source', 'gallery', 'reader', 'timeline'].filter(k => allowed(k) && (k !== 'reader' || ['text', 'data'].includes(kind))).map(k => [k, VIZ.TYPES[k]])], ['Compare runs', ['ribbon', 'overlay', 'across'].filter(allowed).map(k => [k, VIZ.TYPES[k]])]];
+  const kind = sourceKind(), tagged = isTagged(state.job.config), allowed = k => !tagged || TAG_CARD_TYPES.includes(k), groups = [...(tagged ? [['Tags', TAG_ONLY.map(k => [k, VIZ.TYPES[k]])]] : [['Labels', LABEL_CARDS.map(k => [k, VIZ.TYPES[k]])]]), ['Charts', Object.entries(VIZ.TYPES).filter(([k]) => !CARD_INFO[k] && !LABEL_CARDS.includes(k) && k !== 'context' && allowed(k))], ['Source', ['context', 'source', 'gallery', 'reader', 'timeline'].filter(k => allowed(k) && (k !== 'reader' || ['text', 'data'].includes(kind))).map(k => [k, VIZ.TYPES[k]])], ['Compare runs', ['ribbon', 'overlay', 'across'].filter(allowed).map(k => [k, VIZ.TYPES[k]])]];
   $('cardTypes').innerHTML = groups.map(([name, list]) => `<h3>${name}</h3><div>${list.map(([k, v]) => `<button data-type="${k}"><strong>${esc(v.name)}</strong><small>${esc(v.description || 'Source beside a chart')}</small></button>`).join('')}</div>`).join('');
   $('cardTypes').querySelectorAll('[data-type]').forEach(b => b.onclick = () => {
     if (state.cards.length >= 24) return notify('Up to 24 cards per grid.');
@@ -217,6 +236,21 @@ async function htmlCardExport(c, format, dimensions) {
   } else if (c.type === 'reader') {
     let y = 70;
     for (const r of job.results) { if (y > height - 30) break; ctx.font = '13px Manrope'; const count = wrapText(ctx, job.chunks[r.index].text, width - 66).length; ctx.fillStyle = colors[r.label_index]; ctx.fillRect(24, y - 13, 4, Math.max(14, Math.min(count, Math.ceil((height - y) / 21.5)) * 21.45 - 6)); y = paragraph(job.chunks[r.index].text, 40, y, width - 66, height - 24) + 8; }
+  } else if (c.type === 'board') {
+    const names = VIZ.labelNames(job.config, state.global), hidden = new Set(c.hiddenLabels || []), rows = VIZ.rowsFor(c, job);
+    const columns = job.config.options.map((o, i) => ({i, items: rows.filter(r => r.label_index === i).sort((a, b) => b.certainty - a.certainty)})).filter(col => col.items.length && !hidden.has(job.config.options[col.i].label)).sort((a, b) => b.items.length - a.items.length);
+    const across = Math.max(1, Math.min(columns.length, Math.floor((width - 48) / 190))), w = (width - 48 - (across - 1) * 12) / across;
+    for (const [k, col] of columns.slice(0, across).entries()) {
+      const x = 24 + k * (w + 12); let y = 66;
+      ctx.fillStyle = colors[col.i]; ctx.beginPath(); ctx.arc(x + 4, y - 4, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = t.text; ctx.font = '600 13px Manrope'; ctx.fillText(`${names[col.i]} · ${col.items.length}`, x + 14, y, w - 14); y += 14;
+      for (const r of col.items) {
+        const chunk = job.chunks[r.index]; ctx.font = '11px Manrope'; const lines = wrapText(ctx, chunk.audio ? chunk.name : chunk.text || '', w - 18).slice(0, 3), tall = lines.length * 16 + 12;
+        if (y + tall > height - 20) break;
+        ctx.fillStyle = VIZ.alpha(t.muted, .1); ctx.fillRect(x, y, w, tall); ctx.fillStyle = colors[col.i]; ctx.fillRect(x, y, 3, tall);
+        paragraph(lines.join(' '), x + 10, y + 16, w - 18, y + tall - 8, 11); y += tall + 6;
+      }
+    }
   } else {
     const data = VIZ.compareStore.get(c.id), at = data?.items.indexOf(row.index); let y = 66;
     for (const [i, run] of (data?.columns || []).entries()) { const cell = data.series[run.id]?.[at]; if (!cell || y + 40 + run.labels.length * 22 > height) continue; ctx.fillStyle = t.text; ctx.font = '600 13px Manrope'; ctx.fillText(`${VIZ.runNames(data.columns)[i]} · ${run.rubric}`, 24, y, width - 48); y = bars(cell, run.labels, VIZ.optionColors({mode: run.mode, options: run.options}, cardPalette(c), cardMode(c)), y + 10) + 12; }
@@ -232,6 +266,8 @@ function installSourceCards() {
   Object.entries(CARD_INFO).forEach(([k, [name, description]]) => { VIZ.TYPES[k] = {...VIZ.TYPES[k], name, description, extra: true}; });
   const makeDefault = VIZ.defaults;
   VIZ.defaults = (type, ...rest) => CARD_INFO[type] ? {...makeDefault(type, ...rest), w: ['ribbon', 'timeline'].includes(type) ? 4 : 2, h: ['reader', 'gallery', 'source', 'across'].includes(type) ? 2 : 1} : makeDefault(type, ...rest);
+  const defaultCards = VIZ.defaultCards;
+  VIZ.defaultCards = () => opensOnLabels() ? WORKSPACE_TEMPLATES.find(t => t.id === 'labels').cards.map(([type, w, h]) => ({...VIZ.defaults(type), w, h})) : defaultCards();
   const mount = mountChart, update = updateCard;
   mountChart = function (c) {
     const host = $('chart-' + c.id);

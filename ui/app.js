@@ -46,7 +46,7 @@ function renderEditor(){const c=state.cards.find(c=>c.id===state.edit);if(!c)ret
  bindCardDataFields(c);
  const move=direction=>{const index=state.cards.indexOf(c),next=index+direction;if(next<0||next>=state.cards.length)return;[state.cards[index],state.cards[next]]=[state.cards[next],state.cards[index]];state.cards.forEach(card=>delete card.layouts);state.forceLayout=true;renderGrid();persist();};$('moveEarlier').onclick=()=>move(-1);$('moveLater').onclick=()=>move(1);$('duplicateCard').onclick=()=>{if(state.cards.length>=24)return notify('Up to 24 cards per grid.');const copy={...clone(c),id:VIZ.defaults(c.type).id};state.cards.splice(state.cards.indexOf(c)+1,0,copy);renderGrid();persist();};$('removeCard').onclick=()=>{state.cards=state.cards.filter(x=>x!==c);$('cardDialog').close();renderGrid();persist();};}
 /* The card editor's sections for what a card plots, its labels and key, its text, and notes on the chart. */
-const CHART_ONLY=c=>!['source','gallery','reader','across','context'].includes(c.type);
+const CHART_ONLY=c=>!['source','gallery','reader','across','board','context'].includes(c.type);
 const AXIS_CARDS=['area','stream','heatmap','ridge','distribution','scatter','ranked','delta','cumulative','timeline','overlay','tagcount'];
 const KEYED_CARDS=['area','radial','stream','scatter','ranked','transitions','timeline','delta','ribbon','overlay'];
 function cardDataFields(c,{input,select,check}){
@@ -57,7 +57,8 @@ function cardDataFields(c,{input,select,check}){
  if(c.type==='ranked')data+=select('itemNames','Item names',[['auto','Automatic'],['number','Item number'],...(first.text!==undefined&&!first.image?[['words','First words']]:[]),...f.names.map(n=>['field:'+n,'Field · '+n])]);
  if(['area','delta','stream','overlay'].includes(c.type))data+=select('smoothing','Rolling mean',[['auto','Automatic · '+VIZ.windowOf({...c,smoothing:'auto',window:1},VIZ.plotRows(c,job).length)+' items'],['1','Off'],['3','3 items'],['5','5 items'],['9','9 items'],['15','15 items'],['25','25 items'],['51','51 items']]);
  if(['area','overlay','ranked'].includes(c.type))data+=select('yRange','Value range',[['full','0 to 100'],['fit','Fit to the data']]);
- if(['heatmap','ridge','tagbars','cooccur'].includes(c.type)||(c.type==='scatter'&&cfg.mode!=='ordinal'))data+=select('order','Label order',[['auto','Automatic'],['rubric','Rubric order'],['count','Most items first'],['name','A to Z']]);
+ if(c.type==='breakdown'){data+=select('groupBy','Column',[['','Automatic · '+(VIZ.groupField({},job)||'none')],...f.names.map(n=>[n,n])]);data+=select('stackMode','Bars show',[['count','Item counts'],['share','Share of each value']]);}
+ if(['heatmap','ridge','tagbars','cooccur','labelbars','runnerup'].includes(c.type)||(c.type==='scatter'&&cfg.mode!=='ordinal'))data+=select('order','Label order',[['auto','Automatic'],['rubric','Rubric order'],['count','Most items first'],['name','A to Z']]);
  if(data)html+='<div class="section-label">DATA</div>'+data;
  let labels='';
  if(KEYED_CARDS.includes(c.type))labels+=select('legendPos','Key position',[['bottom','Below the chart'],['top','Above the chart'],['right','Right of the chart']]);

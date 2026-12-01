@@ -47,3 +47,15 @@
 .sc-bar span{white-space:normal;text-overflow:clip;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
 .sa-runs .sc-dist{max-height:none;margin-top:6px}
 .sa-item{display:grid;gap:5px;padding-bottom:10px;border-bottom:1px solid var(--line)}.sa-item b{font-size:12px;font-weight:700}.sa-item p{margin:0;font-size:11px;line-height:1.5;color:var(--card-muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}.sa-item img{max-height:96px;max-width:100%;object-fit:contain;border-radius:6px;justify-self:start}
+.sb-note{font-size:10px;font-weight:600;color:var(--card-muted)}
+.sb-columns{flex:1;display:flex;gap:10px;overflow:auto;padding:2px}
+.sb-columns section{flex:1 0 210px;display:flex;flex-direction:column;min-width:0;max-width:340px}
+.sb-columns h4{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:6px;margin:0 0 6px;padding:4px 2px 6px;background:var(--card-bg,transparent);font:700 11px Manrope,sans-serif;color:var(--card-text)}
+.sb-columns h4 b{flex:none;width:8px;height:8px;border-radius:50%;background:var(--tile)}.sb-columns h4 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sb-columns h4 small{margin-left:auto;font-weight:600;color:var(--card-muted)}
+.sb-list{display:flex;flex-direction:column;gap:6px}
+.sb-item{border:1px solid color-mix(in srgb,var(--card-text) 13%,transparent);border-left:3px solid var(--tile);border-radius:8px;cursor:pointer}
+.sb-item:hover{border-color:var(--tile)}.sb-item.selected{outline:2px solid var(--card-text);outline-offset:1px}
+.sb-item.close{border-style:dashed;border-left-style:solid}
+.sb-item p{margin:0;padding:7px 9px 0;font-size:11px;line-height:1.5}
+.sb-item img{display:block;width:100%;height:96px;object-fit:cover;border-radius:6px 6px 0 0}
+.sb-item small{display:flex;align-items:center;gap:6px;padding:4px 9px 6px;font-size:10px;color:var(--card-muted)}.sb-item small em{margin-left:auto;font-style:normal;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

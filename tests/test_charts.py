@@ -74,3 +74,12 @@ def test_runs_with_the_same_model_are_told_apart(built):
     _, names = built
     assert len(set(names)) == len(names)
     assert names[2] == "R3 KnowLine 4B"
+
+
+def test_label_cards_build_for_every_kind_of_run(built):
+    cards, _ = built
+    for kind in ("labelbars", "runnerup", "breakdown"):
+        assert {r["run"] for r in cards if r["type"] == kind} == {"categories", "ordinal", "small"}, kind
+    grouped = next(r for r in cards if r["run"] == "categories" and r["type"] == "breakdown")
+    assert grouped["legendNames"] and set(grouped["legendNames"]) <= set(grouped["seriesNames"])
+    assert not any(r["legendNames"] for r in cards if r["run"] == "small" and r["type"] == "breakdown")
