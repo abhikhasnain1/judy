@@ -7,7 +7,7 @@
 
 # Judy
 
-Judy is a Windows desktop app for classifying text, records, images, video frames and audio with models that run on your own computer, then looking at the results and exporting them. It is made for digital humanists: load a model, load your data, write a rubric, judge, read the charts, export, and get back to your research.
+Judy is a Windows app for classifying text, images, video and audio with models on your own computer. Classify, evaluate, export. It is made for digital humanists: load a model, load your data, write a rubric, judge, read the charts, export, and get back to your research.
 
 Judy is not a full analysis suite. It assumes your data is ready and gets you from a question to evidence you can cite.
 
